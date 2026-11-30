@@ -16,6 +16,7 @@ from loguru import logger
 
 from . import compose, subtitle
 from .config import Config
+from .cosyvoice_service import CosyVoiceService
 from .doubao import DoubaoDesktop, extract_json, looks_like_result
 from .tts import CosyVoiceClient
 from .utils import probe_duration, slug, stable_id
@@ -68,6 +69,7 @@ class Pipeline:
         self.cfg.ensure_dirs()
         self.doubao = DoubaoDesktop(config, mock=mock)
         self.tts = CosyVoiceClient(config, mock=mock)
+        self.tts_service = CosyVoiceService(config)
 
     @staticmethod
     def _slug(text: str, limit: int = 24) -> str:
@@ -252,6 +254,14 @@ class Pipeline:
             )
         logger.info("[3/5] 听觉层：生成配音")
         progress and progress(3, 5, "生成配音")
+        if not self.mock:
+            def tts_progress(msg: str) -> None:
+                if progress:
+                    progress(3, 5, msg)
+
+            ok, msg = self.tts_service.ensure_started(progress=tts_progress)
+            if not ok:
+                raise RuntimeError(msg)
         voice = self.tts.synthesize(script["script"], cache, mock=self.mock)
         meta.write_text(
             json.dumps({

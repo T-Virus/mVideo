@@ -32,8 +32,15 @@ image_mode = [969, 965]
 video_mode = [1164, 965]
 
 [cosyvoice]
-# 本地 CosyVoice WebUI 地址（start_webui.bat 默认 7860）
+# 本地 CosyVoice WebUI 地址（客户端会自动拉起，无需手动启动）
 base_url = "http://127.0.0.1:7860"
+# CosyVoice 所在根目录，留空表示项目自带目录（OfflineClient/CosyVoice）
+# webui.py 位于 <root>/CosyVoice，模型位于 <root>/CosyVoice/pretrained_models
+root = ""
+# 生成视频时由客户端自动启动 CosyVoice；关闭后需自行保证服务已启动
+auto_start = true
+# 等待模型加载的最长秒数（首次加载 9GB 权重可能较慢）
+startup_timeout = 300
 # 推理模式：预训练音色 / 3s极速复刻 / 跨语种复刻 / 自然语言控制
 mode = "预训练音色"
 # 预训练音色名（WebUI 下拉框里的值）

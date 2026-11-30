@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from offline_client.config import Config, ffmpeg_exe  # noqa: E402
+from offline_client.cosyvoice_service import CosyVoiceService  # noqa: E402
 from offline_client.pipeline import Pipeline  # noqa: E402
 
 st.set_page_config(page_title="离线视频客户端", page_icon="🎬", layout="wide")
@@ -57,9 +58,7 @@ def _doctor_rows() -> list[tuple[str, str, str]]:
         f"已安装={bool(exe)}，运行窗口={len(wins)}" + ("" if exe else "（需安装豆包桌面版）"),
     ))
 
-    from offline_client.tts import CosyVoiceClient
-
-    ok, msg = CosyVoiceClient(cfg).health()
+    ok, msg = CosyVoiceService(cfg).status()
     rows.append(("CosyVoice", "OK" if ok else "WARN", msg))
 
     source = str(cfg.get("pipeline", "asset_source", "auto"))
@@ -78,6 +77,12 @@ def page_generate() -> None:
     run = st.button("开始生成", type="primary", disabled=not topic.strip())
 
     if run and topic.strip():
+        if not mock:
+            with st.spinner("正在准备本地语音引擎（首次加载模型约需 1-3 分钟）..."):
+                ok, msg = CosyVoiceService(cfg).ensure_started()
+            if not ok:
+                st.error(msg)
+                return
         bar = st.empty()
         log = st.empty()
         pipeline = Pipeline(cfg, mock=mock)
@@ -113,6 +118,12 @@ def page_steps() -> None:
     mock = st.checkbox("离线占位模式", key="step_mock")
 
     if st.button("执行", disabled=not topic.strip()):
+        if not mock and (action.startswith("2") or action.startswith("3")):
+            with st.spinner("正在准备本地语音引擎（首次加载模型约需 1-3 分钟）..."):
+                ok, msg = CosyVoiceService(cfg).ensure_started()
+            if not ok:
+                st.error(msg)
+                return
         p = Pipeline(cfg, mock=mock)
         job = p.job_dir(topic.strip())
         job.mkdir(parents=True, exist_ok=True)
@@ -165,12 +176,44 @@ def page_status() -> None:
     for name, state, detail in rows:
         icon = {"OK": "🟢", "WARN": "🟡", "FAIL": "🔴"}.get(state, "⚪")
         st.write(f"{icon} **{name}** — {detail}")
+
+    svc = CosyVoiceService(cfg)
+    ok, msg = svc.status()
+    st.divider()
+    st.subheader("CosyVoice 服务管理")
+    st.caption("不用手动开其它窗口：生成视频时客户端会自动拉起并管理本地语音服务。")
+    if ok:
+        st.success(msg)
+        if st.button("停止 CosyVoice 服务"):
+            svc.stop()
+            st.rerun()
+    else:
+        st.warning(msg)
+        c1, c2 = st.columns(2)
+        if c1.button("立即启动 CosyVoice", type="primary"):
+            with st.spinner("正在启动本地语音引擎..."):
+                ok2, msg2 = svc.ensure_started()
+            if ok2:
+                st.success(msg2)
+            else:
+                st.error(msg2)
+            st.rerun()
+        if not svc.runtime_ready and c2.button("初始化运行环境（仅一次）"):
+            box = st.empty()
+            text = ""
+            for line in svc.setup_environment_stream():
+                text = (text + line)[-6000:]
+                box.code(text)
+            st.rerun()
+
     st.divider()
     st.subheader("快速排查")
     st.markdown("""
 **豆包没识别到窗口**：先启动并登录豆包桌面版，保持窗口打开；GUI 操作期间不要移动鼠标。
 
-**CosyVoice 连不上**：双击 `D:\\lm\\CosyVoice\\start_webui.bat`，等浏览器打开 WebUI 后再试。
+**CosyVoice 未初始化**：点上面的「初始化运行环境」，只需一次（首次安装 torch 约 2.5GB）。
+
+**CosyVoice 未启动**：不用手动双击别的 bat，点「立即启动」或直接生成视频，客户端会自动拉起。
 
 **豆包改版后取不到内容**：只改 `config.toml` 的 `[doubao.coords]`，不用改代码。
 

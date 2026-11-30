@@ -2,6 +2,7 @@
 
 用法：
   python main.py doctor                 # 环境体检
+  python main.py setup-cosy             # 首次初始化 CosyVoice 运行环境（仅一次）
   python main.py generate "主题"        # 一键出片
   python main.py --mock generate "主题" # 离线占位模式（不依赖豆包/CosyVoice）
   python main.py script "主题"          # 只生成脚本
@@ -52,7 +53,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             deps[mod] = True
         except ImportError:
             deps[mod] = False
-    results.append(_check("GUI 依赖", all(deps.values()), ", ".join(f"{k}={'✓' if v else '✗'}" for k, v in deps.items())))
+    results.append(_check("GUI 依赖", all(deps.values()), ", ".join(f"{k}={'ok' if v else 'NO'}" for k, v in deps.items())))
 
     # 豆包
     from offline_client.doubao import DoubaoDesktop
@@ -65,10 +66,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         f"安装={bool(exe)} 运行窗口={len(wins)}" + ("" if exe else "（D:\\Tools\\Doubao\\app\\Doubao.exe）"),
     ))
 
-    # CosyVoice
-    from offline_client.tts import CosyVoiceClient
+    # CosyVoice（只检查，不自动拉起，避免体检时加载 9GB 模型）
+    from offline_client.cosyvoice_service import CosyVoiceService
 
-    ok, msg = CosyVoiceClient(cfg).health()
+    ok, msg = CosyVoiceService(cfg).status()
     results.append(_check("CosyVoice", ok if ok else None, msg))
 
     print("\n环境体检\n" + "-" * 72)
@@ -114,10 +115,17 @@ def cmd_script(args: argparse.Namespace) -> int:
 
 
 def cmd_tts(args: argparse.Namespace) -> int:
+    from offline_client.cosyvoice_service import CosyVoiceService
     from offline_client.tts import CosyVoiceClient
 
-    client = CosyVoiceClient(Config(), mock=args.mock)
-    out = Config().path_for("audio", "tts-test.wav")
+    cfg = Config()
+    if not args.mock:
+        ok, msg = CosyVoiceService(cfg).ensure_started()
+        if not ok:
+            logger.error(msg)
+            return 1
+    client = CosyVoiceClient(cfg, mock=args.mock)
+    out = cfg.path_for("audio", "tts-test.wav")
     try:
         result = client.synthesize(args.text, out, mock=args.mock)
     except Exception as e:
@@ -132,12 +140,25 @@ def cmd_tts(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_setup_cosy(args: argparse.Namespace) -> int:
+    from offline_client.cosyvoice_service import CosyVoiceService
+
+    ok, msg = CosyVoiceService(Config()).setup_environment()
+    print(msg)
+    if ok:
+        logger.success("CosyVoice 运行环境就绪")
+        return 0
+    logger.error("CosyVoice 运行环境初始化失败")
+    return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="离线视频客户端（豆包 GUI + CosyVoice + FFmpeg）")
     p.add_argument("--mock", action="store_true", help="离线占位模式，不调用豆包/CosyVoice")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("doctor", help="环境体检").set_defaults(func=cmd_doctor)
+    sub.add_parser("setup-cosy", help="初始化 CosyVoice 运行环境（仅一次）").set_defaults(func=cmd_setup_cosy)
 
     g = sub.add_parser("generate", help="一键生成视频")
     g.add_argument("topic")
