@@ -1,0 +1,7 @@
+Using Python 3.11.18 environment at: .venv-cosy
+Resolved 160 packages in 6.21s
+warning: Failed to hardlink files; falling back to full copy. This may lead to degraded performance.
+         If the cache and target directories are on different filesystems, hardlinking may not be supported.
+         If this is intentional, set `export UV_LINK_MODE=copy` or use `--link-mode=copy` to suppress this warning.
+Installed 81 packages in 2m 22s
+Downloading mkl (217.9MiB)

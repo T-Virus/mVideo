@@ -121,7 +121,7 @@ cd /d D:\Code\MoneyPrinterTurbo-main\OfflineClient
 
 目标机器只需要：
 
-1. 安装 `uv`（初始化脚本会用它装 Python 3.10 和 torch；若想完全离线安装，可预先把 Python 3.10 与 torch 依赖随包带上）
+1. 安装 `uv`（初始化脚本会用它装 Python 3.11 和 torch；若想完全离线安装，可预先把 Python 3.11 与 torch 依赖随包带上）
 2. 双击 `setup_cosy_env.bat`，等待一次性初始化完成
 3. 双击 `启动客户端.bat`
 

@@ -1,0 +1,5 @@
+[project]
+name = "offline-client"
+version = "0.1.0"
+description = "Offline video client with bundled CosyVoice runtime"
+requires-python = ">=3.11"
