@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
@@ -160,7 +161,8 @@ def page_library() -> None:
         return
     for p in files:
         st.subheader(p.stem)
-        st.caption(f"{p.stat().st_size / 1024 / 1024:.1f} MB · {p.stat().st_mtime:%Y-%m-%d %H:%M}")
+        stat = p.stat()
+        st.caption(f"{stat.st_size / 1024 / 1024:.1f} MB · {datetime.fromtimestamp(stat.st_mtime):%Y-%m-%d %H:%M}")
         st.video(str(p))
         with st.expander("字幕 / 脚本"):
             job = cfg.path_for("jobs")
