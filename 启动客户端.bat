@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
 
-set PY=D:\Code\MoneyPrinterTurbo-main\.venv\Scripts\python.exe
+set PY=D:\Code\mVideo\.venv-cosy\Scripts\python.exe
 if not exist "%PY%" set PY=python
 
 title Offline Video Client

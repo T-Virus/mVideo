@@ -40,7 +40,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         import subprocess
 
         exe = ffmpeg_exe()
-        p = subprocess.run([exe, "-version"], capture_output=True, text=True, timeout=15)
+        p = subprocess.run([exe, "-version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
         results.append(_check("FFmpeg", p.returncode == 0, exe))
     except Exception as e:
         results.append(_check("FFmpeg", False, str(e)))

@@ -1,0 +1,1027 @@
+Sliding Window Attention is enabled but not implemented for `sdpa`; unexpected results may be encountered.
+2026-11-30 16:58:19,555 WARNING Matplotlib is building the font cache; this may take a moment.
+2026-11-30 16:58:48,475 INFO input frame rate=25
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\utils\weight_norm.py:28: UserWarning: torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.
+  warnings.warn("torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.")
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\onnxruntime\capi\onnxruntime_inference_collection.py:69: UserWarning: Specified provider 'CUDAExecutionProvider' is not in available provider names.Available providers: 'AzureExecutionProvider, CPUExecutionProvider'
+  warnings.warn(
+Downloading Model to directory: C:\Users\LW\.cache\modelscope\hub\pengzhendong/wetext
+2026-11-30 16:59:01,775 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:02,105 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/revisions HTTP/1.1" 200 271
+2026-11-30 16:59:02,246 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo/files?Revision=master&Recursive=True HTTP/1.1" 200 None
+Downloading [README.md]:   0%|          | 0.00/1.36k [00:00<?, ?B/s]2026-11-30 16:59:02,388 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:03,006 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=README.md HTTP/1.1" 200 1389
+Downloading [README.md]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1.36k/1.36k [00:00<00:00, 2.18kB/s]Downloading [README.md]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1.36k/1.36k [00:00<00:00, 2.17kB/s]
+Downloading [__init__.py]:   0%|          | 0.00/1.00 [00:00<?, ?B/s]Downloading [__init__.py]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1.00/1.00 [00:00<00:00, 1.01kB/s]
+Downloading [ar/itn/tagger.fst]:   0%|          | 0.00/142k [00:00<?, ?B/s]2026-11-30 16:59:03,095 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:03,416 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=ar%2Fitn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 16:59:03,425 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:03,589 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/eb/5b/30c0007dd737d15f163b1a7950d91606448ab3c0065ee57bdc84545fb04d?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029142-3336f0f99d8f49e0bcbe60d2bfc0821d-0-b7eafc47cade1674de647744e89745e5 HTTP/1.1" 206 145606
+Downloading [ar/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 142k/142k [00:00<00:00, 276kB/s]Downloading [ar/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 142k/142k [00:00<00:00, 276kB/s]
+Downloading [ar/itn/token_orders.json]:   0%|          | 0.00/99.0 [00:00<?, ?B/s]2026-11-30 16:59:03,684 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:04,447 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=ar%2Fitn%2Ftoken_orders.json HTTP/1.1" 200 99
+Downloading [ar/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 99.0/99.0 [00:00<00:00, 129B/s]Downloading [ar/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 99.0/99.0 [00:00<00:00, 129B/s]
+Downloading [ar/itn/verbalizer.fst]:   0%|          | 0.00/391k [00:00<?, ?B/s]2026-11-30 16:59:04,505 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:05,010 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=ar%2Fitn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 16:59:05,026 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:05,335 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/14/39/845b32ca161e6bcd9f71b0c187fb02dee62587f9ba1ea4063ef7f4e86f4e?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029144-f4e188cb3422419cb912082c75d900f3-0-f79a0626870afe1ef32ffba1ae0722ab HTTP/1.1" 206 400638
+Downloading [ar/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 391k/391k [00:00<00:00, 416kB/s]Downloading [ar/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 391k/391k [00:00<00:00, 415kB/s]
+Downloading [ar/tn/tagger.fst]:   0%|          | 0.00/783k [00:00<?, ?B/s]2026-11-30 16:59:05,659 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:05,997 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=ar%2Ftn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 16:59:06,021 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:06,207 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/8d/56/b43129c4a5763eaa3d383e7df98991ff829a8e091c984b967cbe412315a3?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029145-dc1ac7ca95214faa9cc7e965bfaaa83e-0-990f760868a8e2d682aa26023f451460 HTTP/1.1" 206 802218
+Downloading [ar/tn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 783k/783k [00:00<00:00, 1.07MB/s]Downloading [ar/tn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 783k/783k [00:00<00:00, 1.06MB/s]
+Downloading [ar/tn/token_orders.json]:   0%|          | 0.00/270 [00:00<?, ?B/s]2026-11-30 16:59:06,545 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:07,470 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=ar%2Ftn%2Ftoken_orders.json HTTP/1.1" 200 270
+Downloading [ar/tn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 270/270 [00:00<00:00, 288B/s]Downloading [ar/tn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 270/270 [00:00<00:00, 287B/s]
+Downloading [ar/tn/verbalizer.fst]:   0%|          | 0.00/936k [00:00<?, ?B/s]2026-11-30 16:59:07,654 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:08,003 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=ar%2Ftn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 16:59:08,017 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:08,117 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/91/a1/491bbde638488b5c48d60d2cbb235291f355a16c2e98c1e7498278925b64?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029147-986ebbaa97e24e85837b8a1b8a83e92b-0-70ccef53613e1c38570c93e3d606568c HTTP/1.1" 206 958942
+Downloading [ar/tn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 936k/936k [00:00<00:00, 1.10MB/s]Downloading [ar/tn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 936k/936k [00:00<00:00, 1.10MB/s]
+Downloading [configuration.json]:   0%|          | 0.00/36.0 [00:00<?, ?B/s]2026-11-30 16:59:08,589 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:09,204 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=configuration.json HTTP/1.1" 200 36
+Downloading [configuration.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 36.0/36.0 [00:00<00:00, 58.0B/s]Downloading [configuration.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 36.0/36.0 [00:00<00:00, 58.0B/s]
+Downloading [de/itn/tagger.fst]:   0%|          | 0.00/873k [00:00<?, ?B/s]2026-11-30 16:59:09,286 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:09,565 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=de%2Fitn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 16:59:09,569 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:09,829 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/78/93/2aecc06e059158a2e86aed3624c677d348268cece2b3d4fb9484e9b83559?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029148-41ae24a698154e3eb4bbeb7b55c0ff76-0-b42b83d0f6891ab9e57f237c2214d577 HTTP/1.1" 206 894362
+Downloading [de/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 873k/873k [00:00<00:00, 1.06MB/s]Downloading [de/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 873k/873k [00:00<00:00, 1.06MB/s]
+Downloading [de/itn/verbalizer.fst]:   0%|          | 0.00/2.22M [00:00<?, ?B/s]2026-11-30 16:59:10,238 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:10,525 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=de%2Fitn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 16:59:10,531 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:10,642 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/a6/07/3a84cc0d8f917e0204d878500b80267d9af24a76f6925fd23f657c8e62e0?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029149-99067a4c8dd9412397e54c8b3a8337f9-0-a4839a70b8b0933e0a6ade6b301ced5b HTTP/1.1" 206 2326550
+Downloading [de/itn/verbalizer.fst]:  45%|¨€¨€¨€¨€¨„     | 1.00M/2.22M [00:00<00:00, 1.52MB/s]Downloading [de/itn/verbalizer.fst]:  90%|¨€¨€¨€¨€¨€¨€¨€¨€¨€ | 2.00M/2.22M [00:00<00:00, 2.34MB/s]Downloading [de/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 2.22M/2.22M [00:01<00:00, 2.21MB/s]
+Downloading [de/tn/tagger.fst]:   0%|          | 0.00/1.16M [00:00<?, ?B/s]2026-11-30 16:59:11,410 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:11,723 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=de%2Ftn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 16:59:11,726 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:11,849 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/fc/fd/da672ed25caf601d25f715aa746e69c20afded51d270869d7f2102be13eb?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029151-98d49173eb8746e38cec54e8ba260faf-0-5b5537d74ff4342d03ae921e3f1f2f6b HTTP/1.1" 206 1214026
+Downloading [de/tn/tagger.fst]:  86%|¨€¨€¨€¨€¨€¨€¨€¨€¨ƒ | 1.00M/1.16M [00:00<00:00, 1.56MB/s]Downloading [de/tn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1.16M/1.16M [00:00<00:00, 1.75MB/s]
+Downloading [de/tn/tagger_nondeterministic.fst]:   0%|          | 0.00/1.16M [00:00<?, ?B/s]2026-11-30 16:59:12,228 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:12,589 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=de%2Ftn%2Ftagger_nondeterministic.fst HTTP/1.1" 302 353
+2026-11-30 16:59:12,605 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:12,870 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/cc/34/bf3afeccf714f391f4e81794d2831b55d5d65a8cc602b731d9c12e3f24a2?filename=tagger_nondeterministic.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029151-58838970c1644b519c5bf41a46da21e7-0-4a86a541be796b870617c377ca48db43 HTTP/1.1" 206 1214910
+Downloading [de/tn/tagger_nondeterministic.fst]:  86%|¨€¨€¨€¨€¨€¨€¨€¨€¨ƒ | 1.00M/1.16M [00:00<00:00, 1.06MB/s]Downloading [de/tn/tagger_nondeterministic.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1.16M/1.16M [00:01<00:00, 1.17MB/s]
+Downloading [de/tn/verbalizer.fst]:   0%|          | 0.00/3.33M [00:00<?, ?B/s]2026-11-30 16:59:13,354 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:13,612 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=de%2Ftn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 16:59:13,617 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:13,769 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/82/4d/00ae618037d4f965c435719fb8959b70ae663299131684f51a7401f2649d?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029152-da9842e4fba040f4ba05844a7420cbf3-0-d32d2f6a02194e97c628fa6ad1ed8f33 HTTP/1.1" 206 3494998
+Downloading [de/tn/verbalizer.fst]:  30%|¨€¨€¨€       | 1.00M/3.33M [00:00<00:01, 1.35MB/s]Downloading [de/tn/verbalizer.fst]:  60%|¨€¨€¨€¨€¨€¨€    | 2.00M/3.33M [00:01<00:00, 1.90MB/s]Downloading [de/tn/verbalizer.fst]:  90%|¨€¨€¨€¨€¨€¨€¨€¨€¨€ | 3.00M/3.33M [00:01<00:00, 1.90MB/s]Downloading [de/tn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 3.33M/3.33M [00:01<00:00, 1.91MB/s]
+Downloading [de/tn/verbalizer_nondeterministic.fst]:   0%|          | 0.00/3.33M [00:00<?, ?B/s]2026-11-30 16:59:15,289 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:15,654 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=de%2Ftn%2Fverbalizer_nondeterministic.fst HTTP/1.1" 302 357
+2026-11-30 16:59:15,670 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:15,844 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/18/e6/4e265d04752b00a783bf32b2305aa786c70cd678d7859e81c49e4d19dc9b?filename=verbalizer_nondeterministic.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029155-66989855977947849f2abc268cd766af-0-309333d75225cdbc3e8dc03d7638294e HTTP/1.1" 206 3496706
+Downloading [de/tn/verbalizer_nondeterministic.fst]:  30%|¨€¨€¨       | 1.00M/3.33M [00:00<00:01, 1.24MB/s]Downloading [de/tn/verbalizer_nondeterministic.fst]:  60%|¨€¨€¨€¨€¨€¨    | 2.00M/3.33M [00:01<00:00, 1.65MB/s]Downloading [de/tn/verbalizer_nondeterministic.fst]:  90%|¨€¨€¨€¨€¨€¨€¨€¨€¨ | 3.00M/3.33M [00:01<00:00, 2.06MB/s]Downloading [de/tn/verbalizer_nondeterministic.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 3.33M/3.33M [00:01<00:00, 1.97MB/s]
+Downloading [en/itn/prefix.fst]:   0%|          | 0.00/648k [00:00<?, ?B/s]2026-11-30 16:59:17,216 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:17,505 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Fitn%2Fprefix.fst HTTP/1.1" 302 336
+2026-11-30 16:59:17,508 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:17,654 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/af/72/9e658c609298c3f9342c5c8b1ec9a8e034f05ab7045109b6aa609922a7d4?filename=prefix.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029156-8408450e6541407a9fdb4a326bc2e134-0-b5a74fcc6a09740303a7154873744fe0 HTTP/1.1" 206 663298
+Downloading [en/itn/prefix.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 648k/648k [00:00<00:00, 1.14MB/s]Downloading [en/itn/prefix.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 648k/648k [00:00<00:00, 1.14MB/s]
+Downloading [en/itn/prefix_matcher.fst]:   0%|          | 0.00/648k [00:00<?, ?B/s]2026-11-30 16:59:17,891 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:18,141 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Fitn%2Fprefix_matcher.fst HTTP/1.1" 302 344
+2026-11-30 16:59:18,145 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:18,268 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/73/99/db39f0945a418cafb8e099ff77e4c2fc7d08cb5f025c6cae205a6ae63efe?filename=prefix_matcher.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029157-5b1328aa184c4917aec675e1ee0b5501-0-9b82ef990de11053fe26dee5ba18b0d2 HTTP/1.1" 206 663298
+Downloading [en/itn/prefix_matcher.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 648k/648k [00:00<00:00, 1.03MB/s]Downloading [en/itn/prefix_matcher.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 648k/648k [00:00<00:00, 1.02MB/s]
+Downloading [en/itn/tagger.fst]:   0%|          | 0.00/671k [00:00<?, ?B/s]2026-11-30 16:59:18,641 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:18,946 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Fitn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 16:59:18,963 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:19,118 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/92/68/733691767c372daacb40eccf6a21e62d853fd2570848df96563576bfe6a3?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029158-67c72bc8a5714f13a1bd7c5f4add0555-0-66124d859a4689c0e8e6efda34e1fd92 HTTP/1.1" 206 687294
+Downloading [en/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 671k/671k [00:00<00:00, 1.08MB/s]Downloading [en/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 671k/671k [00:00<00:00, 1.07MB/s]
+Downloading [en/itn/verbalizer.fst]:   0%|          | 0.00/731k [00:00<?, ?B/s]2026-11-30 16:59:19,386 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:19,666 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Fitn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 16:59:19,674 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:19,806 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/89/db/991f319cd1e5f27e3b33dc69642e97c83bc5df0333e6a53cafeae806e121?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029159-cc94939da5d44eb69f9450068abbaa48-0-944e754b92bb939b3d2c35882b5688e2 HTTP/1.1" 206 748106
+Downloading [en/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 731k/731k [00:00<00:00, 1.04MB/s]Downloading [en/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 731k/731k [00:00<00:00, 1.03MB/s]
+Downloading [en/tn/prefix.fst]:   0%|          | 0.00/4.84M [00:00<?, ?B/s]2026-11-30 16:59:20,231 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:20,588 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix.fst HTTP/1.1" 302 336
+2026-11-30 16:59:20,596 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 16:59:20,745 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/d7/01/0e0f78826c9a51952838d254123240653bda13dcf847e9cd220d11942015?filename=prefix.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029159-5b9bc62bdce040bfbaef7920027dc154-0-cc9e6fe8edc85448ebe17442a194c157 HTTP/1.1" 206 5074906
+Downloading [en/tn/prefix.fst]:  21%|¨€¨€        | 1.00M/4.84M [00:00<00:02, 1.44MB/s]Downloading [en/tn/prefix.fst]:  41%|¨€¨€¨€¨€¨‡     | 2.00M/4.84M [00:01<00:01, 2.14MB/s]Downloading [en/tn/prefix.fst]:  62%|¨€¨€¨€¨€¨€¨€¨‡   | 3.00M/4.84M [00:01<00:00, 2.45MB/s]Downloading [en/tn/prefix.fst]:  83%|¨€¨€¨€¨€¨€¨€¨€¨€¨† | 4.00M/4.84M [00:01<00:00, 2.46MB/s]Downloading [en/tn/prefix.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 4.84M/4.84M [00:02<00:00, 2.84MB/s]Downloading [en/tn/prefix.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 4.84M/4.84M [00:02<00:00, 2.49MB/s]
+Downloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:00<?, ?B/s]2026-11-30 16:59:22,320 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:22,501 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst HTTP/1.1" 403 137
+2026-11-30 16:59:22,502 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst'): Retry(total=4, connect=None, read=None, redirect=None, status=None)
+
+Downloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:00<?, ?B/s][ADownloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:00<?, ?B/s]
+2026-11-30 16:59:22,506 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:22,692 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst HTTP/1.1" 403 137
+2026-11-30 16:59:22,693 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst'): Retry(total=3, connect=None, read=None, redirect=None, status=None)
+Downloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:00<?, ?B/s]Downloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:02<?, ?B/s]
+2026-11-30 16:59:24,710 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:25,101 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst HTTP/1.1" 403 137
+2026-11-30 16:59:25,105 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst'): Retry(total=2, connect=None, read=None, redirect=None, status=None)
+
+Downloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:00<?, ?B/s][ADownloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:04<?, ?B/s]
+2026-11-30 16:59:29,107 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:29,707 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst HTTP/1.1" 403 137
+2026-11-30 16:59:29,714 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst'): Retry(total=1, connect=None, read=None, redirect=None, status=None)
+Downloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:00<?, ?B/s]Downloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:08<?, ?B/s]
+2026-11-30 16:59:37,719 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:37,914 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst HTTP/1.1" 403 137
+2026-11-30 16:59:37,915 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst'): Retry(total=0, connect=None, read=None, redirect=None, status=None)
+
+Downloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:00<?, ?B/s][ADownloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:16<?, ?B/s]
+2026-11-30 16:59:53,920 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 16:59:54,115 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst HTTP/1.1" 403 137
+2026-11-30 16:59:54,117 INFO no frontend is avaliable
+Downloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:14<?, ?B/s]
+2026-11-30 17:00:13,815 DEBUG Using proactor: IocpProactor
+2026-11-30 17:00:13,821 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+2026-11-30 17:00:13,884 DEBUG connect_tcp.started host='api.gradio.app' port=443 local_address=None timeout=3 socket_options=None
+2026-11-30 17:00:14,138 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001895AAA3DD0>
+2026-11-30 17:00:14,152 DEBUG start_tls.started ssl_context=<ssl.SSLContext object at 0x0000018957CCABA0> server_hostname='api.gradio.app' timeout=3
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.5 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\layouts\column.py:55: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+2026-11-30 17:00:14,699 DEBUG start_tls.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001895AAB3CD0>
+2026-11-30 17:00:14,715 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:00:14,763 DEBUG send_request_headers.complete
+2026-11-30 17:00:14,778 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:00:15,197 DEBUG send_request_body.complete
+2026-11-30 17:00:15,197 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:00:15,198 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Mon, 30 Nov 2026 09:00:14 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'21'), (b'Connection', b'keep-alive'), (b'Server', b'nginx'), (b'Access-Control-Allow-Origin', b'*')])
+2026-11-30 17:00:15,199 INFO HTTP Request: GET https://api.gradio.app/pkg-version "HTTP/1.1 200 OK"
+2026-11-30 17:00:15,199 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:00:15,200 DEBUG receive_response_body.complete
+2026-11-30 17:00:15,200 DEBUG response_closed.started
+2026-11-30 17:00:15,200 DEBUG response_closed.complete
+2026-11-30 17:00:15,201 DEBUG close.started
+2026-11-30 17:00:15,229 DEBUG close.complete
+2026-11-30 17:00:16,538 DEBUG Using proactor: IocpProactor
+* Running on local URL:  http://0.0.0.0:7860
+2026-11-30 17:00:16,671 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=None socket_options=None
+2026-11-30 17:00:18,726 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001895BFC1B50>
+2026-11-30 17:00:18,727 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:00:18,728 DEBUG send_request_headers.complete
+2026-11-30 17:00:18,729 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:00:18,729 DEBUG send_request_body.complete
+2026-11-30 17:00:18,729 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:00:18,732 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:00:17 GMT'), (b'server', b'uvicorn'), (b'content-length', b'4'), (b'content-type', b'application/json')])
+2026-11-30 17:00:18,733 INFO HTTP Request: GET http://localhost:7860/gradio_api/startup-events "HTTP/1.1 200 OK"
+2026-11-30 17:00:18,733 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:00:18,734 DEBUG receive_response_body.complete
+2026-11-30 17:00:18,734 DEBUG response_closed.started
+2026-11-30 17:00:18,734 DEBUG response_closed.complete
+2026-11-30 17:00:18,735 DEBUG close.started
+2026-11-30 17:00:18,735 DEBUG close.complete
+2026-11-30 17:00:18,738 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=3 socket_options=None
+2026-11-30 17:00:20,784 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001895B319D90>
+2026-11-30 17:00:20,785 DEBUG send_request_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:00:20,788 DEBUG send_request_headers.complete
+2026-11-30 17:00:20,788 DEBUG send_request_body.started request=<Request [b'HEAD']>
+2026-11-30 17:00:20,788 DEBUG send_request_body.complete
+2026-11-30 17:00:20,789 DEBUG receive_response_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:00:20,798 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:00:19 GMT'), (b'server', b'uvicorn'), (b'content-length', b'36968'), (b'content-type', b'text/html; charset=utf-8')])
+2026-11-30 17:00:20,798 INFO HTTP Request: HEAD http://localhost:7860/ "HTTP/1.1 200 OK"
+2026-11-30 17:00:20,799 DEBUG receive_response_body.started request=<Request [b'HEAD']>
+2026-11-30 17:00:20,799 DEBUG receive_response_body.complete
+2026-11-30 17:00:20,799 DEBUG response_closed.started
+2026-11-30 17:00:20,799 DEBUG response_closed.complete
+2026-11-30 17:00:20,799 DEBUG close.started
+2026-11-30 17:00:20,800 DEBUG close.complete
+
+To create a public link, set `share=True` in `launch()`.
+2026-11-30 17:00:20,808 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+Traceback (most recent call last):
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\queueing.py", line 624, in process_events
+    response = await route_utils.call_process_api(
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\route_utils.py", line 323, in call_process_api
+    output = await app.get_blocks().process_api(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\blocks.py", line 2014, in process_api
+    inputs = await self.preprocess_data(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\blocks.py", line 1709, in preprocess_data
+    processed_input.append(block.preprocess(inputs_cached))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\dropdown.py", line 202, in preprocess
+    raise Error(
+gradio.exceptions.Error: "Value: ÖÐÎÄÅ® is not in the list of choices: ['']"
+Sliding Window Attention is enabled but not implemented for `sdpa`; unexpected results may be encountered.
+2026-11-30 17:09:21,246 INFO input frame rate=25
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\utils\weight_norm.py:28: UserWarning: torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.
+  warnings.warn("torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.")
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\onnxruntime\capi\onnxruntime_inference_collection.py:69: UserWarning: Specified provider 'CUDAExecutionProvider' is not in available provider names.Available providers: 'AzureExecutionProvider, CPUExecutionProvider'
+  warnings.warn(
+Downloading Model to directory: C:\Users\LW\.cache\modelscope\hub\pengzhendong/wetext
+2026-11-30 17:09:29,342 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:09:29,537 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/revisions HTTP/1.1" 403 137
+2026-11-30 17:09:29,538 - modelscope - ERROR - Authentication token does not exist, 
+2026-11-30 17:09:29,538 INFO no frontend is avaliable
+2026-11-30 17:09:34,148 DEBUG Using proactor: IocpProactor
+2026-11-30 17:09:34,152 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+2026-11-30 17:09:34,166 DEBUG connect_tcp.started host='api.gradio.app' port=443 local_address=None timeout=3 socket_options=None
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.5 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\layouts\column.py:55: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+2026-11-30 17:09:34,385 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000002B00F3BDE10>
+2026-11-30 17:09:34,385 DEBUG start_tls.started ssl_context=<ssl.SSLContext object at 0x000002B00B496E70> server_hostname='api.gradio.app' timeout=3
+2026-11-30 17:09:34,881 DEBUG start_tls.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000002B01129CE50>
+2026-11-30 17:09:34,897 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:09:34,903 DEBUG send_request_headers.complete
+2026-11-30 17:09:34,904 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:09:34,904 DEBUG send_request_body.complete
+2026-11-30 17:09:34,904 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:09:34,957 DEBUG Using proactor: IocpProactor
+* Running on local URL:  http://0.0.0.0:7860
+2026-11-30 17:09:35,018 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=None socket_options=None
+2026-11-30 17:09:35,121 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Mon, 30 Nov 2026 09:09:34 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'21'), (b'Connection', b'keep-alive'), (b'Server', b'nginx'), (b'Access-Control-Allow-Origin', b'*')])
+2026-11-30 17:09:35,121 INFO HTTP Request: GET https://api.gradio.app/pkg-version "HTTP/1.1 200 OK"
+2026-11-30 17:09:35,121 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:09:35,121 DEBUG receive_response_body.complete
+2026-11-30 17:09:35,121 DEBUG response_closed.started
+2026-11-30 17:09:35,121 DEBUG response_closed.complete
+2026-11-30 17:09:35,122 DEBUG close.started
+2026-11-30 17:09:35,122 DEBUG close.complete
+2026-11-30 17:09:37,040 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000002B00FB31750>
+2026-11-30 17:09:37,041 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:09:37,042 DEBUG send_request_headers.complete
+2026-11-30 17:09:37,042 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:09:37,042 DEBUG send_request_body.complete
+2026-11-30 17:09:37,042 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:09:37,043 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:09:36 GMT'), (b'server', b'uvicorn'), (b'content-length', b'4'), (b'content-type', b'application/json')])
+2026-11-30 17:09:37,044 INFO HTTP Request: GET http://localhost:7860/gradio_api/startup-events "HTTP/1.1 200 OK"
+2026-11-30 17:09:37,044 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:09:37,044 DEBUG receive_response_body.complete
+2026-11-30 17:09:37,044 DEBUG response_closed.started
+2026-11-30 17:09:37,044 DEBUG response_closed.complete
+2026-11-30 17:09:37,044 DEBUG close.started
+2026-11-30 17:09:37,046 DEBUG close.complete
+2026-11-30 17:09:37,047 INFO get sft inference request
+2026-11-30 17:09:37,077 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=3 socket_options=None
+  0%|          | 0/1 [00:00<?, ?it/s]  0%|          | 0/1 [00:00<?, ?it/s]
+Traceback (most recent call last):
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\queueing.py", line 624, in process_events
+    response = await route_utils.call_process_api(
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\route_utils.py", line 323, in call_process_api
+    output = await app.get_blocks().process_api(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\blocks.py", line 2018, in process_api
+    result = await self.call_function(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\blocks.py", line 1579, in call_function
+    prediction = await utils.async_iteration(iterator)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\utils.py", line 691, in async_iteration
+    return await anext(iterator)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\utils.py", line 685, in __anext__
+    return await anyio.to_thread.run_sync(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\anyio\to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\anyio\_backends\_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\anyio\_backends\_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\utils.py", line 668, in run_sync_iterator_async
+    return next(iterator)
+           ^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\utils.py", line 829, in gen_wrapper
+    response = next(iterator)
+               ^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\CosyVoice\webui.py", line 99, in generate_audio
+    for i in cosyvoice.inference_sft(tts_text, sft_dropdown, stream=stream, speed=speed):
+  File "D:\Code\mVideo\CosyVoice\cosyvoice\cli\cosyvoice.py", line 82, in inference_sft
+    model_input = self.frontend.frontend_sft(i, spk_id)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\CosyVoice\cosyvoice\cli\frontend.py", line 164, in frontend_sft
+    embedding = self.spk2info[spk_id]['embedding']
+                ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+KeyError: 'embedding'
+Sliding Window Attention is enabled but not implemented for `sdpa`; unexpected results may be encountered.
+2026-11-30 17:10:47,745 INFO input frame rate=25
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\utils\weight_norm.py:28: UserWarning: torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.
+  warnings.warn("torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.")
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\onnxruntime\capi\onnxruntime_inference_collection.py:69: UserWarning: Specified provider 'CUDAExecutionProvider' is not in available provider names.Available providers: 'AzureExecutionProvider, CPUExecutionProvider'
+  warnings.warn(
+Downloading Model to directory: C:\Users\LW\.cache\modelscope\hub\pengzhendong/wetext
+2026-11-30 17:10:56,034 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:10:56,238 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/revisions HTTP/1.1" 403 137
+2026-11-30 17:10:56,239 - modelscope - ERROR - Authentication token does not exist, 
+2026-11-30 17:10:56,240 INFO no frontend is avaliable
+2026-11-30 17:11:01,517 DEBUG Using proactor: IocpProactor
+2026-11-30 17:11:01,519 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+2026-11-30 17:11:01,540 DEBUG connect_tcp.started host='api.gradio.app' port=443 local_address=None timeout=3 socket_options=None
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.5 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\layouts\column.py:55: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+2026-11-30 17:11:01,763 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x00000222BA3582D0>
+2026-11-30 17:11:01,763 DEBUG start_tls.started ssl_context=<ssl.SSLContext object at 0x00000222B2DD6E70> server_hostname='api.gradio.app' timeout=3
+2026-11-30 17:11:02,216 DEBUG start_tls.complete return_value=<httpcore._backends.sync.SyncStream object at 0x00000222B6D3E490>
+2026-11-30 17:11:02,217 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:11:02,217 DEBUG send_request_headers.complete
+2026-11-30 17:11:02,217 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:11:02,217 DEBUG send_request_body.complete
+2026-11-30 17:11:02,217 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:11:02,260 DEBUG Using proactor: IocpProactor
+* Running on local URL:  http://0.0.0.0:7860
+2026-11-30 17:11:02,326 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=None socket_options=None
+2026-11-30 17:11:02,437 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Mon, 30 Nov 2026 09:11:01 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'21'), (b'Connection', b'keep-alive'), (b'Server', b'nginx'), (b'Access-Control-Allow-Origin', b'*')])
+2026-11-30 17:11:02,438 INFO HTTP Request: GET https://api.gradio.app/pkg-version "HTTP/1.1 200 OK"
+2026-11-30 17:11:02,438 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:11:02,438 DEBUG receive_response_body.complete
+2026-11-30 17:11:02,438 DEBUG response_closed.started
+2026-11-30 17:11:02,438 DEBUG response_closed.complete
+2026-11-30 17:11:02,438 DEBUG close.started
+2026-11-30 17:11:02,439 DEBUG close.complete
+2026-11-30 17:11:04,373 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x00000222B74528D0>
+2026-11-30 17:11:04,374 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:11:04,375 DEBUG send_request_headers.complete
+2026-11-30 17:11:04,376 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:11:04,377 DEBUG send_request_body.complete
+2026-11-30 17:11:04,378 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:11:04,378 INFO get sft inference request
+2026-11-30 17:11:04,379 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:11:03 GMT'), (b'server', b'uvicorn'), (b'content-length', b'4'), (b'content-type', b'application/json')])
+2026-11-30 17:11:04,413 INFO HTTP Request: GET http://localhost:7860/gradio_api/startup-events "HTTP/1.1 200 OK"
+2026-11-30 17:11:04,413 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:11:04,413 DEBUG receive_response_body.complete
+2026-11-30 17:11:04,413 DEBUG response_closed.started
+2026-11-30 17:11:04,413 DEBUG response_closed.complete
+2026-11-30 17:11:04,414 DEBUG close.started
+2026-11-30 17:11:04,414 DEBUG close.complete
+2026-11-30 17:11:04,416 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=3 socket_options=None
+  0%|          | 0/1 [00:00<?, ?it/s]2026-11-30 17:11:04,425 INFO synthesis text ÄãºÃ£¬»¶Ó­Ê¹ÓÃÒ»¼ü×Ô¶¯»¯ÊÓÆµÉú³É²âÊÔ¡£
+Exception in thread Thread-5 (llm_job):
+Traceback (most recent call last):
+  File "C:\Users\LW\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\threading.py", line 1045, in _bootstrap_inner
+    self.run()
+  File "C:\Users\LW\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\threading.py", line 982, in run
+    self._target(*self._args, **self._kwargs)
+  File "D:\Code\mVideo\CosyVoice\cosyvoice\cli\model.py", line 121, in llm_job
+    for i in token_generator:
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\utils\_contextlib.py", line 35, in generator_context
+    response = gen.send(None)
+               ^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\CosyVoice\cosyvoice\llm\llm.py", line 479, in inference
+    assert 151646 in text, '<|endofprompt|> not detected in CosyVoice3 text or prompt_text, check your input!'
+           ^^^^^^^^^^^^^^
+AssertionError: <|endofprompt|> not detected in CosyVoice3 text or prompt_text, check your input!
+  0%|          | 0/1 [00:01<?, ?it/s]
+Traceback (most recent call last):
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\queueing.py", line 624, in process_events
+    response = await route_utils.call_process_api(
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\route_utils.py", line 323, in call_process_api
+    output = await app.get_blocks().process_api(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\blocks.py", line 2018, in process_api
+    result = await self.call_function(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\blocks.py", line 1579, in call_function
+    prediction = await utils.async_iteration(iterator)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\utils.py", line 691, in async_iteration
+    return await anext(iterator)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\utils.py", line 685, in __anext__
+    return await anyio.to_thread.run_sync(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\anyio\to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\anyio\_backends\_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\anyio\_backends\_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\utils.py", line 668, in run_sync_iterator_async
+    return next(iterator)
+           ^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\utils.py", line 829, in gen_wrapper
+    response = next(iterator)
+               ^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\CosyVoice\webui.py", line 99, in generate_audio
+    for i in cosyvoice.inference_sft(tts_text, sft_dropdown, stream=stream, speed=speed):
+  File "D:\Code\mVideo\CosyVoice\cosyvoice\cli\cosyvoice.py", line 85, in inference_sft
+    for model_output in self.model.tts(**model_input, stream=stream, speed=speed):
+  File "D:\Code\mVideo\CosyVoice\cosyvoice\cli\model.py", line 379, in tts
+    this_tts_speech = self.token2wav(token=this_tts_speech_token,
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\CosyVoice\cosyvoice\cli\model.py", line 427, in token2wav
+    tts_mel, _ = self.flow.inference(token=token.to(self.device, dtype=torch.int32),
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\utils\_contextlib.py", line 115, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\CosyVoice\cosyvoice\flow\flow.py", line 392, in inference
+    h = self.pre_lookahead_layer(token)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\modules\module.py", line 1532, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\modules\module.py", line 1541, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\CosyVoice\cosyvoice\transformer\upsample_encoder.py", line 95, in forward
+    outputs = F.leaky_relu(self.conv1(outputs))
+                           ^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\modules\module.py", line 1532, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\modules\module.py", line 1541, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\modules\conv.py", line 310, in forward
+    return self._conv_forward(input, self.weight, self.bias)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\modules\conv.py", line 306, in _conv_forward
+    return F.conv1d(input, weight, bias, self.stride,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: Calculated padded input size per channel: (3). Kernel size: (4). Kernel size can't be greater than actual input size
+2026-11-30 17:11:06,453 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x00000222B6E8EF10>
+2026-11-30 17:11:06,454 DEBUG send_request_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:11:06,455 DEBUG send_request_headers.complete
+2026-11-30 17:11:06,456 DEBUG send_request_body.started request=<Request [b'HEAD']>
+2026-11-30 17:11:06,457 DEBUG send_request_body.complete
+2026-11-30 17:11:06,459 DEBUG receive_response_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:11:06,470 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:11:05 GMT'), (b'server', b'uvicorn'), (b'content-length', b'37067'), (b'content-type', b'text/html; charset=utf-8')])
+2026-11-30 17:11:06,471 INFO HTTP Request: HEAD http://localhost:7860/ "HTTP/1.1 200 OK"
+2026-11-30 17:11:06,471 DEBUG receive_response_body.started request=<Request [b'HEAD']>
+2026-11-30 17:11:06,471 DEBUG receive_response_body.complete
+2026-11-30 17:11:06,471 DEBUG response_closed.started
+2026-11-30 17:11:06,471 DEBUG response_closed.complete
+2026-11-30 17:11:06,471 DEBUG close.started
+2026-11-30 17:11:06,472 DEBUG close.complete
+
+To create a public link, set `share=True` in `launch()`.
+2026-11-30 17:11:06,479 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+Sliding Window Attention is enabled but not implemented for `sdpa`; unexpected results may be encountered.
+2026-11-30 17:12:21,999 INFO input frame rate=25
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\utils\weight_norm.py:28: UserWarning: torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.
+  warnings.warn("torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.")
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\onnxruntime\capi\onnxruntime_inference_collection.py:69: UserWarning: Specified provider 'CUDAExecutionProvider' is not in available provider names.Available providers: 'AzureExecutionProvider, CPUExecutionProvider'
+  warnings.warn(
+Downloading Model to directory: C:\Users\LW\.cache\modelscope\hub\pengzhendong/wetext
+2026-11-30 17:12:29,438 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:12:29,686 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/revisions HTTP/1.1" 200 271
+2026-11-30 17:12:29,804 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo/files?Revision=master&Recursive=True HTTP/1.1" 200 None
+Downloading [en/tn/prefix_matcher.fst]:   0%|          | 0.00/4.84M [00:00<?, ?B/s]2026-11-30 17:12:29,884 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:12:30,122 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fprefix_matcher.fst HTTP/1.1" 302 344
+2026-11-30 17:12:30,127 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:12:30,227 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/c4/f2/0efcc99ede7e2e9ec413869d9c7c290ebe1acbfd46d459aea6cbcca4dec0?filename=prefix_matcher.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029949-0c87471a40ee4db3987b0cdc96dc227b-0-477222b3da531dce81131e5136e0b219 HTTP/1.1" 206 5074906
+Downloading [en/tn/prefix_matcher.fst]:  21%|¨€¨€        | 1.00M/4.84M [00:00<00:02, 1.99MB/s]Downloading [en/tn/prefix_matcher.fst]:  41%|¨€¨€¨€¨€¨‡     | 2.00M/4.84M [00:00<00:00, 3.28MB/s]Downloading [en/tn/prefix_matcher.fst]:  62%|¨€¨€¨€¨€¨€¨€¨‡   | 3.00M/4.84M [00:00<00:00, 3.52MB/s]Downloading [en/tn/prefix_matcher.fst]:  83%|¨€¨€¨€¨€¨€¨€¨€¨€¨† | 4.00M/4.84M [00:01<00:00, 4.49MB/s]Downloading [en/tn/prefix_matcher.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 4.84M/4.84M [00:01<00:00, 4.73MB/s]Downloading [en/tn/prefix_matcher.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 4.84M/4.84M [00:01<00:00, 3.98MB/s]
+Downloading [en/tn/tagger.fst]:   0%|          | 0.00/5.34M [00:00<?, ?B/s]2026-11-30 17:12:31,199 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:12:31,397 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 17:12:31,399 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:12:31,488 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/ee/93/53d503e20d6dd89508588ad2e261c837046ca38fac878faeb1e433abcb08?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029950-6aa4b93796a44699bd0e29a834e65097-0-72de309fb66384a08724b927a8add81f HTTP/1.1" 206 5600314
+Downloading [en/tn/tagger.fst]:  19%|¨€¨‚        | 1.00M/5.34M [00:00<00:02, 2.05MB/s]Downloading [en/tn/tagger.fst]:  37%|¨€¨€¨€¨ƒ      | 2.00M/5.34M [00:00<00:01, 3.29MB/s]Downloading [en/tn/tagger.fst]:  56%|¨€¨€¨€¨€¨€¨„    | 3.00M/5.34M [00:00<00:00, 3.86MB/s]Downloading [en/tn/tagger.fst]:  75%|¨€¨€¨€¨€¨€¨€¨€¨…  | 4.00M/5.34M [00:01<00:00, 4.53MB/s]Downloading [en/tn/tagger.fst]:  94%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨†| 5.00M/5.34M [00:01<00:00, 4.44MB/s]Downloading [en/tn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 5.34M/5.34M [00:01<00:00, 4.00MB/s]
+Downloading [en/tn/verbalizer.fst]:   0%|          | 0.00/5.99M [00:00<?, ?B/s]2026-11-30 17:12:32,628 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:12:32,810 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fverbalizer.fst HTTP/1.1" 403 137
+2026-11-30 17:12:32,810 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fverbalizer.fst'): Retry(total=4, connect=None, read=None, redirect=None, status=None)
+
+Downloading [en/tn/verbalizer.fst]:   0%|          | 0.00/5.99M [00:00<?, ?B/s][ADownloading [en/tn/verbalizer.fst]:   0%|          | 0.00/5.99M [00:00<?, ?B/s]
+2026-11-30 17:12:32,813 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:12:33,049 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fverbalizer.fst HTTP/1.1" 403 137
+2026-11-30 17:12:33,050 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fverbalizer.fst'): Retry(total=3, connect=None, read=None, redirect=None, status=None)
+Downloading [en/tn/verbalizer.fst]:   0%|          | 0.00/5.99M [00:00<?, ?B/s]Downloading [en/tn/verbalizer.fst]:   0%|          | 0.00/5.99M [00:02<?, ?B/s]
+2026-11-30 17:12:35,053 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:12:35,206 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fverbalizer.fst HTTP/1.1" 403 137
+2026-11-30 17:12:35,207 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fverbalizer.fst'): Retry(total=2, connect=None, read=None, redirect=None, status=None)
+
+Downloading [en/tn/verbalizer.fst]:   0%|          | 0.00/5.99M [00:00<?, ?B/s][ADownloading [en/tn/verbalizer.fst]:   0%|          | 0.00/5.99M [00:04<?, ?B/s]
+2026-11-30 17:12:39,209 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:12:39,377 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fverbalizer.fst HTTP/1.1" 403 137
+2026-11-30 17:12:39,378 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fverbalizer.fst'): Retry(total=1, connect=None, read=None, redirect=None, status=None)
+Downloading [en/tn/verbalizer.fst]:   0%|          | 0.00/5.99M [00:00<?, ?B/s]Downloading [en/tn/verbalizer.fst]:   0%|          | 0.00/5.99M [00:08<?, ?B/s]
+2026-11-30 17:12:47,380 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:12:47,587 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fverbalizer.fst HTTP/1.1" 403 137
+2026-11-30 17:12:47,587 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fverbalizer.fst'): Retry(total=0, connect=None, read=None, redirect=None, status=None)
+
+Downloading [en/tn/verbalizer.fst]:   0%|          | 0.00/5.99M [00:00<?, ?B/s][ADownloading [en/tn/verbalizer.fst]:   0%|          | 0.00/5.99M [00:16<?, ?B/s]
+2026-11-30 17:13:03,590 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:03,820 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en%2Ftn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 17:13:03,822 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:03,903 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/78/71/42a2085a8eda20cfea2cd6295441347aadd6ed13de3a9905f2bd8b64ac8c?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029983-bd018741dbe7420a88e928b0786c7cf2-0-255d2f040750c0054fb6c94575ddf629 HTTP/1.1" 206 6283074
+
+Downloading [en/tn/verbalizer.fst]:  17%|¨€¨ƒ        | 1.00M/5.99M [00:00<00:02, 2.07MB/s][A
+Downloading [en/tn/verbalizer.fst]:  33%|¨€¨€¨€¨†      | 2.00M/5.99M [00:00<00:01, 3.30MB/s][A
+Downloading [en/tn/verbalizer.fst]:  50%|¨€¨€¨€¨€¨€     | 3.00M/5.99M [00:00<00:00, 4.10MB/s][A
+Downloading [en/tn/verbalizer.fst]:  67%|¨€¨€¨€¨€¨€¨€¨ƒ   | 4.00M/5.99M [00:01<00:00, 4.65MB/s][A
+Downloading [en/tn/verbalizer.fst]:  83%|¨€¨€¨€¨€¨€¨€¨€¨€¨† | 5.00M/5.99M [00:01<00:00, 5.07MB/s][A
+Downloading [en/tn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 5.99M/5.99M [00:01<00:00, 5.01MB/s][ADownloading [en/tn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 5.99M/5.99M [00:01<00:00, 4.37MB/s]
+Downloading [en_tn_tagger.fst]:   0%|          | 0.00/5.47M [00:00<?, ?B/s]2026-11-30 17:13:05,063 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:05,280 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en_tn_tagger.fst HTTP/1.1" 302 342
+2026-11-30 17:13:05,282 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:05,372 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/53/c6/02049b21c8041c6c1e2e28315315e236eee2944fbab059f46ee3654d51bd?filename=en_tn_tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029984-3709993dd4f24221800bb389126918e5-0-27696dadf9ffb4f7ca8e6e06154a4d22 HTTP/1.1" 206 5731710
+Downloading [en_tn_tagger.fst]:  18%|¨€¨‚        | 1.00M/5.47M [00:00<00:02, 1.88MB/s]Downloading [en_tn_tagger.fst]:  37%|¨€¨€¨€¨ƒ      | 2.00M/5.47M [00:00<00:01, 3.13MB/s]Downloading [en_tn_tagger.fst]:  55%|¨€¨€¨€¨€¨€¨…    | 3.00M/5.47M [00:00<00:00, 4.14MB/s]Downloading [en_tn_tagger.fst]:  73%|¨€¨€¨€¨€¨€¨€¨€¨†  | 4.00M/5.47M [00:01<00:00, 4.28MB/s]Downloading [en_tn_tagger.fst]:  91%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨‡| 5.00M/5.47M [00:01<00:00, 4.51MB/s]Downloading [en_tn_tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 5.47M/5.47M [00:01<00:00, 4.09MB/s]
+Downloading [en_tn_verbalizer.fst]:   0%|          | 0.00/1.95M [00:00<?, ?B/s]2026-11-30 17:13:06,497 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:06,710 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=en_tn_verbalizer.fst HTTP/1.1" 302 346
+2026-11-30 17:13:06,713 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:06,785 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/2d/3c/0ef6fd2b82be3e36c581786531735be106e693e5a4396642d3f3907fd7b9?filename=en_tn_verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029986-b2b9dee050804d2d9a5400a73dc56642-0-b179db735451a943296ac53306d0257d HTTP/1.1" 206 2040454
+Downloading [en_tn_verbalizer.fst]:  51%|¨€¨€¨€¨€¨€¨‡    | 1.00M/1.95M [00:00<00:00, 2.26MB/s]Downloading [en_tn_verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1.95M/1.95M [00:00<00:00, 3.76MB/s]Downloading [en_tn_verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1.95M/1.95M [00:00<00:00, 3.40MB/s]
+Downloading [es/itn/tagger.fst]:   0%|          | 0.00/2.10M [00:00<?, ?B/s]2026-11-30 17:13:07,143 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:07,335 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es%2Fitn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 17:13:07,337 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:07,422 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/d5/55/a986794cae8d0e36a97c4ba1b17c5a7b4c717993200bc93e251442378609?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029986-7fe7038d1d8648a78cd70266041781d0-0-e2b3ba1ff9d135f45fa233c08043af97 HTTP/1.1" 206 2199074
+Downloading [es/itn/tagger.fst]:  48%|¨€¨€¨€¨€¨‚     | 1.00M/2.10M [00:00<00:00, 1.94MB/s]Downloading [es/itn/tagger.fst]:  95%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨„| 2.00M/2.10M [00:00<00:00, 3.27MB/s]Downloading [es/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 2.10M/2.10M [00:00<00:00, 2.99MB/s]
+Downloading [es/itn/tagger_cased.fst]:   0%|          | 0.00/4.60M [00:00<?, ?B/s]2026-11-30 17:13:07,915 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:08,161 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es%2Fitn%2Ftagger_cased.fst HTTP/1.1" 302 342
+2026-11-30 17:13:08,164 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:08,257 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/7f/67/02187ac32552bebff3ba181cdf2d595e28adb91f9fa76543803e68c475ef?filename=tagger_cased.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029987-6c387c3edabd4adc8666f663c857a24c-0-75b3073a6bc39b35733dc6a77aacac62 HTTP/1.1" 206 4820310
+Downloading [es/itn/tagger_cased.fst]:  22%|¨€¨€¨‡       | 1.00M/4.60M [00:00<00:01, 1.95MB/s]Downloading [es/itn/tagger_cased.fst]:  44%|¨€¨€¨€¨€¨†     | 2.00M/4.60M [00:00<00:00, 3.20MB/s]Downloading [es/itn/tagger_cased.fst]:  65%|¨€¨€¨€¨€¨€¨€¨„   | 3.00M/4.60M [00:00<00:00, 4.19MB/s]Downloading [es/itn/tagger_cased.fst]:  87%|¨€¨€¨€¨€¨€¨€¨€¨€¨ƒ | 4.00M/4.60M [00:01<00:00, 4.76MB/s]Downloading [es/itn/tagger_cased.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 4.60M/4.60M [00:01<00:00, 4.92MB/s]Downloading [es/itn/tagger_cased.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 4.60M/4.60M [00:01<00:00, 4.13MB/s]
+Downloading [es/itn/token_orders.json]:   0%|          | 0.00/714 [00:00<?, ?B/s]2026-11-30 17:13:09,108 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:09,628 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es%2Fitn%2Ftoken_orders.json HTTP/1.1" 200 714
+Downloading [es/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 714/714 [00:00<00:00, 1.37kB/s]Downloading [es/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 714/714 [00:00<00:00, 1.37kB/s]
+Downloading [es/itn/verbalizer.fst]:   0%|          | 0.00/1.65M [00:00<?, ?B/s]2026-11-30 17:13:09,655 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:09,847 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es%2Fitn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 17:13:09,849 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:09,935 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/b7/c7/a2c5eaa06b07cb0086b6d4023f68e28a48a1b5caabab5c9a4c4fa76710ce?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029989-16c439d466fc4f69ae075d0d5df71ac2-0-ad95b12868cb98f9d14ebc772fd739c6 HTTP/1.1" 206 1733578
+Downloading [es/itn/verbalizer.fst]:  60%|¨€¨€¨€¨€¨€¨€    | 1.00M/1.65M [00:00<00:00, 2.16MB/s]Downloading [es/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1.65M/1.65M [00:00<00:00, 2.97MB/s]
+Downloading [es/itn/verbalizer_cased.fst]:   0%|          | 0.00/3.89M [00:00<?, ?B/s]2026-11-30 17:13:10,282 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:10,544 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es%2Fitn%2Fverbalizer_cased.fst HTTP/1.1" 302 346
+2026-11-30 17:13:10,547 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:10,617 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/da/60/26cae306562cd4238c167c5e0c10d35b3b00d2d1475e6bac46e891d0dfe1?filename=verbalizer_cased.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029989-465bfeca59cc4346927c674778da255f-0-3f8e5dad751d05775949a6662ce5216e HTTP/1.1" 206 4080662
+Downloading [es/itn/verbalizer_cased.fst]:  26%|¨€¨€¨„       | 1.00M/3.89M [00:00<00:01, 2.03MB/s]Downloading [es/itn/verbalizer_cased.fst]:  51%|¨€¨€¨€¨€¨€¨‡    | 2.00M/3.89M [00:00<00:00, 2.94MB/s]Downloading [es/itn/verbalizer_cased.fst]:  77%|¨€¨€¨€¨€¨€¨€¨€¨ƒ  | 3.00M/3.89M [00:01<00:00, 3.32MB/s]Downloading [es/itn/verbalizer_cased.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 3.89M/3.89M [00:01<00:00, 3.94MB/s]Downloading [es/itn/verbalizer_cased.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 3.89M/3.89M [00:01<00:00, 3.42MB/s]
+Downloading [es/tn/tagger.fst]:   0%|          | 0.00/2.42M [00:00<?, ?B/s]2026-11-30 17:13:11,509 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:11,681 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es%2Ftn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 17:13:11,683 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:11,782 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/c6/d7/88d655c216466c0fd420cfee781d4eed0d4441d14e9d2527efa9f3f5b876?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029991-f67a6779e68147b083692bd1f6f0e91a-0-c4578b51cde8ef32d77c3e60f6636747 HTTP/1.1" 206 2541498
+Downloading [es/tn/tagger.fst]:  41%|¨€¨€¨€¨€¨‡     | 1.00M/2.42M [00:00<00:00, 2.21MB/s]Downloading [es/tn/tagger.fst]:  83%|¨€¨€¨€¨€¨€¨€¨€¨€¨† | 2.00M/2.42M [00:00<00:00, 3.58MB/s]Downloading [es/tn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 2.42M/2.42M [00:00<00:00, 3.57MB/s]
+Downloading [es/tn/tagger_nondeterministic.fst]:   0%|          | 0.00/2.36M [00:00<?, ?B/s]2026-11-30 17:13:12,251 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:12,472 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es%2Ftn%2Ftagger_nondeterministic.fst HTTP/1.1" 302 353
+2026-11-30 17:13:12,475 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:12,561 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/fc/51/33a5e8c910936d06906f0a933fdf9a2a82d7398bcf5ee33e292a12ae9ff8?filename=tagger_nondeterministic.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029991-62c4e3c56d8044329e6b6fe6d9ce48fe-0-c40ba15bf5c8de85de76552148572998 HTTP/1.1" 206 2476650
+Downloading [es/tn/tagger_nondeterministic.fst]:  42%|¨€¨€¨€¨€¨‡     | 1.00M/2.36M [00:00<00:00, 2.04MB/s]Downloading [es/tn/tagger_nondeterministic.fst]:  85%|¨€¨€¨€¨€¨€¨€¨€¨€¨… | 2.00M/2.36M [00:00<00:00, 3.17MB/s]Downloading [es/tn/tagger_nondeterministic.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 2.36M/2.36M [00:00<00:00, 3.16MB/s]
+Downloading [es/tn/token_orders.json]:   0%|          | 0.00/589 [00:00<?, ?B/s]2026-11-30 17:13:13,072 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:13,759 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es%2Ftn%2Ftoken_orders.json HTTP/1.1" 200 589
+Downloading [es/tn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 589/589 [00:00<00:00, 855B/s]Downloading [es/tn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 589/589 [00:00<00:00, 855B/s]
+Downloading [es/tn/verbalizer.fst]:   0%|          | 0.00/7.79M [00:00<?, ?B/s]2026-11-30 17:13:13,799 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:14,070 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es%2Ftn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 17:13:14,073 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:14,157 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/b7/6d/34a946f1278c38967fdf0ea782f6500548c539fc48efce62388a7824fbf3?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029993-4a4ea2146e074ac0a7ac22c0407ab31f-0-537d0e33940c79f0388a381465c217bd HTTP/1.1" 206 8165754
+Downloading [es/tn/verbalizer.fst]:  13%|¨€¨†        | 1.00M/7.79M [00:00<00:03, 1.79MB/s]Downloading [es/tn/verbalizer.fst]:  26%|¨€¨€¨„       | 2.00M/7.79M [00:00<00:02, 3.03MB/s]Downloading [es/tn/verbalizer.fst]:  39%|¨€¨€¨€¨‚      | 3.00M/7.79M [00:00<00:01, 3.77MB/s]Downloading [es/tn/verbalizer.fst]:  51%|¨€¨€¨€¨€¨€¨‡    | 4.00M/7.79M [00:01<00:00, 4.29MB/s]Downloading [es/tn/verbalizer.fst]:  64%|¨€¨€¨€¨€¨€¨€¨…   | 5.00M/7.79M [00:01<00:00, 4.54MB/s]Downloading [es/tn/verbalizer.fst]:  77%|¨€¨€¨€¨€¨€¨€¨€¨ƒ  | 6.00M/7.79M [00:01<00:00, 4.62MB/s]Downloading [es/tn/verbalizer.fst]:  90%|¨€¨€¨€¨€¨€¨€¨€¨€¨ | 7.00M/7.79M [00:01<00:00, 4.57MB/s]Downloading [es/tn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 7.79M/7.79M [00:01<00:00, 4.72MB/s]Downloading [es/tn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 7.79M/7.79M [00:01<00:00, 4.14MB/s]
+Downloading [es/tn/verbalizer_nondeterministic.fst]:   0%|          | 0.00/11.6M [00:00<?, ?B/s]2026-11-30 17:13:15,816 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:16,039 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es%2Ftn%2Fverbalizer_nondeterministic.fst HTTP/1.1" 302 357
+2026-11-30 17:13:16,042 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:16,245 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/0c/8b/27f60edf3e22ea476bb13e8d1bfa4703e42eb8a0e792ed927c7511d80ee0?filename=verbalizer_nondeterministic.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029995-756640a784374846918441b7de7f12eb-0-61704da23b2475e04c0f7ca820193dd9 HTTP/1.1" 206 12131094
+Downloading [es/tn/verbalizer_nondeterministic.fst]:   9%|¨‚         | 1.00M/11.6M [00:00<00:06, 1.63MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]:  17%|¨€¨ƒ        | 2.00M/11.6M [00:00<00:03, 2.73MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]:  26%|¨€¨€¨„       | 3.00M/11.6M [00:01<00:02, 3.50MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]:  35%|¨€¨€¨€¨…      | 4.00M/11.6M [00:01<00:01, 4.04MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]:  43%|¨€¨€¨€¨€¨†     | 5.00M/11.6M [00:01<00:01, 4.14MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]:  52%|¨€¨€¨€¨€¨€¨‡    | 6.00M/11.6M [00:01<00:01, 4.32MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]:  61%|¨€¨€¨€¨€¨€¨€    | 7.00M/11.6M [00:01<00:01, 4.50MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]:  69%|¨€¨€¨€¨€¨€¨€¨   | 8.00M/11.6M [00:02<00:00, 4.63MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]:  78%|¨€¨€¨€¨€¨€¨€¨€¨‚  | 9.00M/11.6M [00:02<00:00, 4.53MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]:  86%|¨€¨€¨€¨€¨€¨€¨€¨€¨ƒ | 10.0M/11.6M [00:02<00:00, 4.90MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]:  95%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨„| 11.0M/11.6M [00:02<00:00, 5.34MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 11.6M/11.6M [00:02<00:00, 5.30MB/s]Downloading [es/tn/verbalizer_nondeterministic.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 11.6M/11.6M [00:02<00:00, 4.30MB/s]
+Downloading [es_en/itn/tagger.fst]:   0%|          | 0.00/2.87M [00:00<?, ?B/s]2026-11-30 17:13:18,686 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:18,898 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 17:13:18,901 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:13:18,980 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/95/49/fdb8f12cafb726a98ecfd7ab28e6385a9458b5719e73fcd0a2618eb020b6?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796029998-9b79ad454ca24befb48ec3603e2ba0e7-0-f43e81f434708f979694a7282e625353 HTTP/1.1" 206 3011890
+Downloading [es_en/itn/tagger.fst]:  35%|¨€¨€¨€¨…      | 1.00M/2.87M [00:00<00:00, 2.02MB/s]Downloading [es_en/itn/tagger.fst]:  70%|¨€¨€¨€¨€¨€¨€¨   | 2.00M/2.87M [00:00<00:00, 3.33MB/s]Downloading [es_en/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 2.87M/2.87M [00:00<00:00, 4.00MB/s]Downloading [es_en/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 2.87M/2.87M [00:00<00:00, 3.51MB/s]
+Downloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:00<?, ?B/s]2026-11-30 17:13:19,575 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:19,762 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst HTTP/1.1" 403 137
+2026-11-30 17:13:19,763 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst'): Retry(total=4, connect=None, read=None, redirect=None, status=None)
+
+Downloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:00<?, ?B/s][ADownloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:00<?, ?B/s]
+2026-11-30 17:13:19,766 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:19,975 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst HTTP/1.1" 403 137
+2026-11-30 17:13:19,976 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst'): Retry(total=3, connect=None, read=None, redirect=None, status=None)
+Downloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:00<?, ?B/s]Downloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:02<?, ?B/s]
+2026-11-30 17:13:21,978 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:22,136 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst HTTP/1.1" 403 137
+2026-11-30 17:13:22,137 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst'): Retry(total=2, connect=None, read=None, redirect=None, status=None)
+
+Downloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:00<?, ?B/s][ADownloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:04<?, ?B/s]
+2026-11-30 17:13:26,139 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:26,325 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst HTTP/1.1" 403 137
+2026-11-30 17:13:26,326 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst'): Retry(total=1, connect=None, read=None, redirect=None, status=None)
+Downloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:00<?, ?B/s]Downloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:08<?, ?B/s]
+2026-11-30 17:13:34,329 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:34,469 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst HTTP/1.1" 403 137
+2026-11-30 17:13:34,470 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst'): Retry(total=0, connect=None, read=None, redirect=None, status=None)
+
+Downloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:00<?, ?B/s][ADownloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:16<?, ?B/s]
+2026-11-30 17:13:50,472 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:13:50,640 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst HTTP/1.1" 403 137
+2026-11-30 17:13:50,640 INFO no frontend is avaliable
+Downloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:00<?, ?B/s]
+2026-11-30 17:13:54,896 DEBUG Using proactor: IocpProactor
+2026-11-30 17:13:54,899 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+2026-11-30 17:13:54,914 DEBUG connect_tcp.started host='api.gradio.app' port=443 local_address=None timeout=3 socket_options=None
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.5 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\layouts\column.py:55: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+2026-11-30 17:13:55,153 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x0000028566163090>
+2026-11-30 17:13:55,168 DEBUG start_tls.started ssl_context=<ssl.SSLContext object at 0x000002856621CA70> server_hostname='api.gradio.app' timeout=3
+2026-11-30 17:13:55,567 DEBUG Using proactor: IocpProactor
+* Running on local URL:  http://0.0.0.0:7860
+2026-11-30 17:13:55,625 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=None socket_options=None
+2026-11-30 17:13:55,683 DEBUG start_tls.complete return_value=<httpcore._backends.sync.SyncStream object at 0x0000028569613F10>
+2026-11-30 17:13:55,683 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:13:55,684 DEBUG send_request_headers.complete
+2026-11-30 17:13:55,684 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:13:55,684 DEBUG send_request_body.complete
+2026-11-30 17:13:55,684 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:13:55,898 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Mon, 30 Nov 2026 09:13:55 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'21'), (b'Connection', b'keep-alive'), (b'Server', b'nginx'), (b'Access-Control-Allow-Origin', b'*')])
+2026-11-30 17:13:55,898 INFO HTTP Request: GET https://api.gradio.app/pkg-version "HTTP/1.1 200 OK"
+2026-11-30 17:13:55,898 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:13:55,899 DEBUG receive_response_body.complete
+2026-11-30 17:13:55,899 DEBUG response_closed.started
+2026-11-30 17:13:55,899 DEBUG response_closed.complete
+2026-11-30 17:13:55,899 DEBUG close.started
+2026-11-30 17:13:55,899 DEBUG close.complete
+2026-11-30 17:13:57,673 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x0000028569D5D8D0>
+2026-11-30 17:13:57,673 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:13:57,674 DEBUG send_request_headers.complete
+2026-11-30 17:13:57,674 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:13:57,674 DEBUG send_request_body.complete
+2026-11-30 17:13:57,675 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:13:57,676 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:13:56 GMT'), (b'server', b'uvicorn'), (b'content-length', b'4'), (b'content-type', b'application/json')])
+2026-11-30 17:13:57,677 INFO HTTP Request: GET http://localhost:7860/gradio_api/startup-events "HTTP/1.1 200 OK"
+2026-11-30 17:13:57,678 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:13:57,678 DEBUG receive_response_body.complete
+2026-11-30 17:13:57,678 DEBUG response_closed.started
+2026-11-30 17:13:57,679 DEBUG response_closed.complete
+2026-11-30 17:13:57,679 DEBUG close.started
+2026-11-30 17:13:57,680 DEBUG close.complete
+2026-11-30 17:13:57,681 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=3 socket_options=None
+2026-11-30 17:13:57,681 INFO get zero_shot inference request
+  0%|          | 0/1 [00:00<?, ?it/s]2026-11-30 17:13:57,723 WARNING synthesis text ÄãºÃ£¬»¶Ó­Ê¹ÓÃÒ»¼ü×Ô¶¯»¯ÊÓÆµÉú³É²âÊÔ¡£ too short than prompt text You are a helpful assistant.<|endofprompt|>Ï£ÍûÄãÒÔºóÄÜ¹»×öµÄ±ÈÎÒ»¹ºÃßÏ¡£, this may lead to bad performance
+2026-11-30 17:13:59,333 INFO synthesis text ÄãºÃ£¬»¶Ó­Ê¹ÓÃÒ»¼ü×Ô¶¯»¯ÊÓÆµÉú³É²âÊÔ¡£
+2026-11-30 17:13:59,750 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x0000028566376250>
+2026-11-30 17:13:59,751 DEBUG send_request_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:13:59,754 DEBUG send_request_headers.complete
+2026-11-30 17:13:59,754 DEBUG send_request_body.started request=<Request [b'HEAD']>
+2026-11-30 17:13:59,754 DEBUG send_request_body.complete
+2026-11-30 17:13:59,755 DEBUG receive_response_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:13:59,760 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:13:58 GMT'), (b'server', b'uvicorn'), (b'content-length', b'37067'), (b'content-type', b'text/html; charset=utf-8')])
+2026-11-30 17:13:59,761 INFO HTTP Request: HEAD http://localhost:7860/ "HTTP/1.1 200 OK"
+2026-11-30 17:13:59,761 DEBUG receive_response_body.started request=<Request [b'HEAD']>
+2026-11-30 17:13:59,761 DEBUG receive_response_body.complete
+2026-11-30 17:13:59,761 DEBUG response_closed.started
+2026-11-30 17:13:59,761 DEBUG response_closed.complete
+2026-11-30 17:13:59,761 DEBUG close.started
+2026-11-30 17:13:59,762 DEBUG close.complete
+
+To create a public link, set `share=True` in `launch()`.
+2026-11-30 17:13:59,769 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+2026-11-30 17:14:12,176 INFO yield speech len 5.28, rtf 2.4324033296469483
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\processing_utils.py:738: UserWarning: Trying to convert audio automatically from float32 to 16-bit int format.
+  warnings.warn(warning.format(data.dtype))
+100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1/1 [00:14<00:00, 14.47s/it]100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1/1 [00:14<00:00, 14.47s/it]
+Sliding Window Attention is enabled but not implemented for `sdpa`; unexpected results may be encountered.
+2026-11-30 17:15:34,169 INFO input frame rate=25
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\utils\weight_norm.py:28: UserWarning: torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.
+  warnings.warn("torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.")
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\onnxruntime\capi\onnxruntime_inference_collection.py:69: UserWarning: Specified provider 'CUDAExecutionProvider' is not in available provider names.Available providers: 'AzureExecutionProvider, CPUExecutionProvider'
+  warnings.warn(
+Downloading Model to directory: C:\Users\LW\.cache\modelscope\hub\pengzhendong/wetext
+2026-11-30 17:15:41,896 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:15:42,115 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/revisions HTTP/1.1" 403 137
+2026-11-30 17:15:42,116 - modelscope - ERROR - Authentication token does not exist, 
+2026-11-30 17:15:42,116 INFO no frontend is avaliable
+2026-11-30 17:15:46,961 DEBUG Using proactor: IocpProactor
+2026-11-30 17:15:46,964 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+2026-11-30 17:15:46,981 DEBUG connect_tcp.started host='api.gradio.app' port=443 local_address=None timeout=3 socket_options=None
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.5 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\layouts\column.py:55: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+2026-11-30 17:15:47,226 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x00000200C602C450>
+2026-11-30 17:15:47,242 DEBUG start_tls.started ssl_context=<ssl.SSLContext object at 0x00000200C2668050> server_hostname='api.gradio.app' timeout=3
+2026-11-30 17:15:47,633 DEBUG Using proactor: IocpProactor
+* Running on local URL:  http://0.0.0.0:7860
+2026-11-30 17:15:47,699 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=None socket_options=None
+2026-11-30 17:15:47,718 DEBUG start_tls.complete return_value=<httpcore._backends.sync.SyncStream object at 0x00000200C7F6E490>
+2026-11-30 17:15:47,719 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:15:47,719 DEBUG send_request_headers.complete
+2026-11-30 17:15:47,719 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:15:47,719 DEBUG send_request_body.complete
+2026-11-30 17:15:47,719 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:15:47,922 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Mon, 30 Nov 2026 09:15:47 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'21'), (b'Connection', b'keep-alive'), (b'Server', b'nginx'), (b'Access-Control-Allow-Origin', b'*')])
+2026-11-30 17:15:47,924 INFO HTTP Request: GET https://api.gradio.app/pkg-version "HTTP/1.1 200 OK"
+2026-11-30 17:15:47,924 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:15:47,924 DEBUG receive_response_body.complete
+2026-11-30 17:15:47,925 DEBUG response_closed.started
+2026-11-30 17:15:47,925 DEBUG response_closed.complete
+2026-11-30 17:15:47,925 DEBUG close.started
+2026-11-30 17:15:47,925 DEBUG close.complete
+2026-11-30 17:15:49,749 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x00000200C67DDD10>
+2026-11-30 17:15:49,749 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:15:49,750 DEBUG send_request_headers.complete
+2026-11-30 17:15:49,750 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:15:49,751 DEBUG send_request_body.complete
+2026-11-30 17:15:49,751 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:15:49,752 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:15:48 GMT'), (b'server', b'uvicorn'), (b'content-length', b'4'), (b'content-type', b'application/json')])
+2026-11-30 17:15:49,752 INFO HTTP Request: GET http://localhost:7860/gradio_api/startup-events "HTTP/1.1 200 OK"
+2026-11-30 17:15:49,752 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:15:49,753 DEBUG receive_response_body.complete
+2026-11-30 17:15:49,753 DEBUG response_closed.started
+2026-11-30 17:15:49,753 DEBUG response_closed.complete
+2026-11-30 17:15:49,753 DEBUG close.started
+2026-11-30 17:15:49,753 DEBUG close.complete
+2026-11-30 17:15:49,753 INFO get zero_shot inference request
+2026-11-30 17:15:49,783 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=3 socket_options=None
+  0%|          | 0/1 [00:00<?, ?it/s]2026-11-30 17:15:49,788 WARNING synthesis text ÄãºÃ£¬»¶Ó­Ê¹ÓÃÒ»¼ü×Ô¶¯»¯ÊÓÆµÉú³É²âÊÔ¡£ too short than prompt text You are a helpful assistant.<|endofprompt|>Ï£ÍûÄãÒÔºóÄÜ¹»×öµÄ±ÈÎÒ»¹ºÃßÏ¡£, this may lead to bad performance
+2026-11-30 17:15:51,305 INFO synthesis text ÄãºÃ£¬»¶Ó­Ê¹ÓÃÒ»¼ü×Ô¶¯»¯ÊÓÆµÉú³É²âÊÔ¡£
+2026-11-30 17:15:51,827 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x00000200C621AB90>
+2026-11-30 17:15:51,827 DEBUG send_request_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:15:51,828 DEBUG send_request_headers.complete
+2026-11-30 17:15:51,828 DEBUG send_request_body.started request=<Request [b'HEAD']>
+2026-11-30 17:15:51,829 DEBUG send_request_body.complete
+2026-11-30 17:15:51,829 DEBUG receive_response_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:15:51,835 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:15:50 GMT'), (b'server', b'uvicorn'), (b'content-length', b'37067'), (b'content-type', b'text/html; charset=utf-8')])
+2026-11-30 17:15:51,836 INFO HTTP Request: HEAD http://localhost:7860/ "HTTP/1.1 200 OK"
+2026-11-30 17:15:51,836 DEBUG receive_response_body.started request=<Request [b'HEAD']>
+2026-11-30 17:15:51,836 DEBUG receive_response_body.complete
+2026-11-30 17:15:51,836 DEBUG response_closed.started
+2026-11-30 17:15:51,836 DEBUG response_closed.complete
+2026-11-30 17:15:51,837 DEBUG close.started
+2026-11-30 17:15:51,837 DEBUG close.complete
+
+To create a public link, set `share=True` in `launch()`.
+2026-11-30 17:15:51,843 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+2026-11-30 17:16:02,617 INFO yield speech len 5.28, rtf 2.1423947630506572
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\processing_utils.py:738: UserWarning: Trying to convert audio automatically from float32 to 16-bit int format.
+  warnings.warn(warning.format(data.dtype))
+100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1/1 [00:12<00:00, 12.84s/it]100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1/1 [00:12<00:00, 12.84s/it]
+Sliding Window Attention is enabled but not implemented for `sdpa`; unexpected results may be encountered.
+2026-11-30 17:16:58,311 INFO input frame rate=25
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\utils\weight_norm.py:28: UserWarning: torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.
+  warnings.warn("torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.")
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\onnxruntime\capi\onnxruntime_inference_collection.py:69: UserWarning: Specified provider 'CUDAExecutionProvider' is not in available provider names.Available providers: 'AzureExecutionProvider, CPUExecutionProvider'
+  warnings.warn(
+Downloading Model to directory: C:\Users\LW\.cache\modelscope\hub\pengzhendong/wetext
+2026-11-30 17:17:06,096 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:06,367 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/revisions HTTP/1.1" 200 271
+2026-11-30 17:17:06,486 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo/files?Revision=master&Recursive=True HTTP/1.1" 200 None
+Downloading [es_en/itn/tagger_cased.fst]:   0%|          | 0.00/5.40M [00:00<?, ?B/s]2026-11-30 17:17:06,577 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:06,761 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftagger_cased.fst HTTP/1.1" 302 342
+2026-11-30 17:17:06,765 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:06,851 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/f7/11/1e8cab63015740613016e4f0ba95413646be495b8bab872d253b479f8fcd?filename=tagger_cased.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030226-b31fceb2287f40fc86d87081ba6e70a7-0-878ac42e1fc04bb3b18070d9a0e937de HTTP/1.1" 206 5664934
+Downloading [es_en/itn/tagger_cased.fst]:  19%|¨€¨‚        | 1.00M/5.40M [00:00<00:02, 2.00MB/s]Downloading [es_en/itn/tagger_cased.fst]:  37%|¨€¨€¨€¨ƒ      | 2.00M/5.40M [00:00<00:01, 3.41MB/s]Downloading [es_en/itn/tagger_cased.fst]:  56%|¨€¨€¨€¨€¨€¨„    | 3.00M/5.40M [00:00<00:00, 4.10MB/s]Downloading [es_en/itn/tagger_cased.fst]:  74%|¨€¨€¨€¨€¨€¨€¨€¨…  | 4.00M/5.40M [00:01<00:00, 4.54MB/s]Downloading [es_en/itn/tagger_cased.fst]:  93%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨†| 5.00M/5.40M [00:01<00:00, 4.92MB/s]Downloading [es_en/itn/tagger_cased.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 5.40M/5.40M [00:01<00:00, 4.36MB/s]
+Downloading [es_en/itn/token_orders.json]:   0%|          | 0.00/1.21k [00:00<?, ?B/s]2026-11-30 17:17:07,921 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:08,340 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Ftoken_orders.json HTTP/1.1" 200 1243
+Downloading [es_en/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1.21k/1.21k [00:00<00:00, 2.95kB/s]Downloading [es_en/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1.21k/1.21k [00:00<00:00, 2.94kB/s]
+Downloading [es_en/itn/verbalizer.fst]:   0%|          | 0.00/2.44M [00:00<?, ?B/s]2026-11-30 17:17:08,384 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:08,588 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 17:17:08,591 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:08,686 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/14/93/29db43044243d4ba136923b78ed7d923136ce84734bc7976f74ec9b7fa78?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030228-67e97fb2340746d8bbb3f282f19b6ba9-0-1121b28ed5b4ff0c138aa089504e52ab HTTP/1.1" 206 2559134
+Downloading [es_en/itn/verbalizer.fst]:  41%|¨€¨€¨€¨€      | 1.00M/2.44M [00:00<00:00, 2.04MB/s]Downloading [es_en/itn/verbalizer.fst]:  82%|¨€¨€¨€¨€¨€¨€¨€¨€¨‡ | 2.00M/2.44M [00:00<00:00, 3.14MB/s]Downloading [es_en/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 2.44M/2.44M [00:00<00:00, 3.27MB/s]Downloading [es_en/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 2.44M/2.44M [00:00<00:00, 3.02MB/s]
+Downloading [es_en/itn/verbalizer_cased.fst]:   0%|          | 0.00/4.71M [00:00<?, ?B/s]2026-11-30 17:17:09,281 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:09,486 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=es_en%2Fitn%2Fverbalizer_cased.fst HTTP/1.1" 302 346
+2026-11-30 17:17:09,490 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:09,582 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/35/1c/d2ae17e3e3ba321245cd7b063320a9949e19bcc1c0ed339f63cabc6c75d1?filename=verbalizer_cased.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030228-e3e85fc91290441b83f4beeed20a9c42-0-00c4d537bf0f55cfbe2b9e98c7354b64 HTTP/1.1" 206 4942190
+Downloading [es_en/itn/verbalizer_cased.fst]:  21%|¨€¨€        | 1.00M/4.71M [00:00<00:02, 1.87MB/s]Downloading [es_en/itn/verbalizer_cased.fst]:  42%|¨€¨€¨€¨€¨‡     | 2.00M/4.71M [00:00<00:00, 2.91MB/s]Downloading [es_en/itn/verbalizer_cased.fst]:  64%|¨€¨€¨€¨€¨€¨€¨†   | 3.00M/4.71M [00:00<00:00, 3.80MB/s]Downloading [es_en/itn/verbalizer_cased.fst]:  85%|¨€¨€¨€¨€¨€¨€¨€¨€¨… | 4.00M/4.71M [00:01<00:00, 4.37MB/s]Downloading [es_en/itn/verbalizer_cased.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 4.71M/4.71M [00:01<00:00, 4.55MB/s]Downloading [es_en/itn/verbalizer_cased.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 4.71M/4.71M [00:01<00:00, 3.83MB/s]
+Downloading [fr/itn/tagger.fst]:   0%|          | 0.00/3.21M [00:00<?, ?B/s]2026-11-30 17:17:10,612 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:10,788 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=fr%2Fitn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 17:17:10,791 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:10,861 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/33/dd/e20948cafcbfaeb1bc783cb7d40f1be92792f9b33b1b5e96914dd0253e72?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030230-596d3380a53846fb9024d8ceb8176731-0-ea836f7e3d2de699dd637363e500da84 HTTP/1.1" 206 3362606
+Downloading [fr/itn/tagger.fst]:  31%|¨€¨€¨€       | 1.00M/3.21M [00:00<00:01, 2.28MB/s]Downloading [fr/itn/tagger.fst]:  62%|¨€¨€¨€¨€¨€¨€¨‡   | 2.00M/3.21M [00:00<00:00, 3.58MB/s]Downloading [fr/itn/tagger.fst]:  94%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨†| 3.00M/3.21M [00:00<00:00, 4.54MB/s]Downloading [fr/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 3.21M/3.21M [00:00<00:00, 4.04MB/s]
+Downloading [fr/itn/token_orders.json]:   0%|          | 0.00/736 [00:00<?, ?B/s]2026-11-30 17:17:11,481 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:11,952 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=fr%2Fitn%2Ftoken_orders.json HTTP/1.1" 200 736
+Downloading [fr/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 736/736 [00:00<00:00, 1.55kB/s]Downloading [fr/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 736/736 [00:00<00:00, 1.55kB/s]
+Downloading [fr/itn/verbalizer.fst]:   0%|          | 0.00/3.15M [00:00<?, ?B/s]2026-11-30 17:17:11,994 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:12,264 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=fr%2Fitn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 17:17:12,266 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:12,344 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/f7/11/db5c4270ae0b652739ea678162019590b851ad0459dd719968d276d7243b?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030231-fd11166cf27c4e8a8b07b8f584c7a064-0-6424b385e87165cca67456ab5f6c7f63 HTTP/1.1" 206 3300574
+Downloading [fr/itn/verbalizer.fst]:  32%|¨€¨€¨€¨‡      | 1.00M/3.15M [00:00<00:01, 1.94MB/s]Downloading [fr/itn/verbalizer.fst]:  64%|¨€¨€¨€¨€¨€¨€¨†   | 2.00M/3.15M [00:00<00:00, 3.02MB/s]Downloading [fr/itn/verbalizer.fst]:  95%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨„| 3.00M/3.15M [00:00<00:00, 3.53MB/s]Downloading [fr/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 3.15M/3.15M [00:01<00:00, 3.30MB/s]
+Downloading [fr/tn/tagger.fst]:   0%|          | 0.00/969k [00:00<?, ?B/s]2026-11-30 17:17:13,031 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:13,239 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=fr%2Ftn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 17:17:13,241 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:13,299 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/60/dd/86b2faa3cc0064d6c017dceb9c102ae6476f89f97a53d3ec79a487a4dafe?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030232-8b11dae3338f47eebe7b35b6d0b3cbb3-0-49e18ab83d07e2e598f85bac532dfbd1 HTTP/1.1" 206 992646
+Downloading [fr/tn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 969k/969k [00:00<00:00, 2.14MB/s]Downloading [fr/tn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 969k/969k [00:00<00:00, 2.14MB/s]
+Downloading [fr/tn/token_orders.json]:   0%|          | 0.00/358 [00:00<?, ?B/s]2026-11-30 17:17:13,524 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:14,033 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=fr%2Ftn%2Ftoken_orders.json HTTP/1.1" 200 358
+Downloading [fr/tn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 358/358 [00:00<00:00, 700B/s]Downloading [fr/tn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 358/358 [00:00<00:00, 700B/s]
+Downloading [fr/tn/verbalizer.fst]:   0%|          | 0.00/1.12M [00:00<?, ?B/s]2026-11-30 17:17:14,065 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:14,239 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=fr%2Ftn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 17:17:14,242 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:14,329 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/41/b2/2fed0bfec0869bb8a2c4caa4626f55f636a736386db16b9ca37959ba33cf?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030233-adee03159c1f4aca861fda0eead4adbe-0-ca85eef9ae59506eb8c2f6d903d90021 HTTP/1.1" 206 1173706
+Downloading [fr/tn/verbalizer.fst]:  89%|¨€¨€¨€¨€¨€¨€¨€¨€¨ | 1.00M/1.12M [00:00<00:00, 2.14MB/s]Downloading [fr/tn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1.12M/1.12M [00:00<00:00, 2.33MB/s]
+Downloading [full_to_half.fst]:   0%|          | 0.00/15.3k [00:00<?, ?B/s]2026-11-30 17:17:14,609 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:15,057 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=full_to_half.fst HTTP/1.1" 200 15634
+Downloading [full_to_half.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 15.3k/15.3k [00:00<00:00, 31.9kB/s]Downloading [full_to_half.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 15.3k/15.3k [00:00<00:00, 31.9kB/s]
+Downloading [he/itn/tagger.fst]:   0%|          | 0.00/835k [00:00<?, ?B/s]2026-11-30 17:17:15,117 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:15,337 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=he%2Fitn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 17:17:15,341 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:15,487 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/dd/72/effd6034c00de78cea9a021d034aa05afd6e062588a90f835342dc68b719?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030234-c81ab0a55bba476d8b543cd3e9d4de77-0-9c56f02faaa42afff0d7569d61c17595 HTTP/1.1" 206 854822
+Downloading [he/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 835k/835k [00:00<00:00, 1.66MB/s]Downloading [he/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 835k/835k [00:00<00:00, 1.66MB/s]
+Downloading [he/itn/token_orders.json]:   0%|          | 0.00/335 [00:00<?, ?B/s]2026-11-30 17:17:15,665 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:16,066 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=he%2Fitn%2Ftoken_orders.json HTTP/1.1" 200 335
+Downloading [he/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 335/335 [00:00<00:00, 830B/s]Downloading [he/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 335/335 [00:00<00:00, 830B/s]
+Downloading [he/itn/verbalizer.fst]:   0%|          | 0.00/523k [00:00<?, ?B/s]2026-11-30 17:17:16,105 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:16,271 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=he%2Fitn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 17:17:16,274 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:16,352 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/4b/1c/1c0a279084483fb21fc2dd69517a0ebf1f241b49099f2a0a33014b7a361c?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030235-e58ff34ea7614c3ba7a6a9f6cb8eff36-0-3b466860e8ca114c981451325628f4f1 HTTP/1.1" 206 535130
+Downloading [he/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 523k/523k [00:00<00:00, 1.57MB/s]Downloading [he/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 523k/523k [00:00<00:00, 1.56MB/s]
+Downloading [he/tn/tagger.fst]:   0%|          | 0.00/65.7k [00:00<?, ?B/s]2026-11-30 17:17:16,477 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:16,672 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=he%2Ftn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 17:17:16,673 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:16,752 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/1b/a1/8d6f7fb7f99d45ac390b6220776d485641dcbc50492381e4078681c91295?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030236-76efa064eb8943c283d9d130597c7d11-0-09e2d1d7716e99a7afec95e127b0a057 HTTP/1.1" 206 67226
+Downloading [he/tn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 65.7k/65.7k [00:00<00:00, 235kB/s]Downloading [he/tn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 65.7k/65.7k [00:00<00:00, 235kB/s]
+Downloading [he/tn/token_orders.json]:   0%|          | 0.00/3.00 [00:00<?, ?B/s]2026-11-30 17:17:16,794 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:17,104 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=he%2Ftn%2Ftoken_orders.json HTTP/1.1" 200 3
+Downloading [he/tn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 3.00/3.00 [00:00<00:00, 9.59B/s]Downloading [he/tn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 3.00/3.00 [00:00<00:00, 9.59B/s]
+Downloading [he/tn/verbalizer.fst]:   0%|          | 0.00/3.31M [00:00<?, ?B/s]2026-11-30 17:17:17,128 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:17,331 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=he%2Ftn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 17:17:17,334 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:17,406 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/18/32/55c37ef0e266092abe24eb82aeb253f761a1e3bc2b21a4cbfe33851986ba?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030236-f1ec7df4ad384efeb08bfb2fe4200bf3-0-9f95cc7b4fb1cf13f0e32e6de1e06bae HTTP/1.1" 206 3468650
+Downloading [he/tn/verbalizer.fst]:  30%|¨€¨€¨€       | 1.00M/3.31M [00:00<00:01, 2.30MB/s]Downloading [he/tn/verbalizer.fst]:  60%|¨€¨€¨€¨€¨€¨€    | 2.00M/3.31M [00:00<00:00, 3.84MB/s]Downloading [he/tn/verbalizer.fst]:  91%|¨€¨€¨€¨€¨€¨€¨€¨€¨€ | 3.00M/3.31M [00:00<00:00, 4.90MB/s]Downloading [he/tn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 3.31M/3.31M [00:00<00:00, 4.41MB/s]
+Downloading [hi/itn/tagger.fst]:   0%|          | 0.00/5.23M [00:00<?, ?B/s]2026-11-30 17:17:17,946 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:18,129 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Fitn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 17:17:18,132 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:18,219 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/25/b7/1cdea3efec5530ecb09ac9400f8544fcb9b546faf17d91c75e6c1009ae79?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030237-c486e8270cb249bd84e428b96c56913c-0-e62b8f699bb987dcc2318fce3a783863 HTTP/1.1" 206 5484614
+Downloading [hi/itn/tagger.fst]:  19%|¨€¨        | 1.00M/5.23M [00:00<00:02, 2.06MB/s]Downloading [hi/itn/tagger.fst]:  38%|¨€¨€¨€¨‚      | 2.00M/5.23M [00:00<00:00, 3.75MB/s]Downloading [hi/itn/tagger.fst]:  57%|¨€¨€¨€¨€¨€¨ƒ    | 3.00M/5.23M [00:00<00:00, 4.83MB/s]Downloading [hi/itn/tagger.fst]:  76%|¨€¨€¨€¨€¨€¨€¨€¨ƒ  | 4.00M/5.23M [00:00<00:00, 5.48MB/s]Downloading [hi/itn/tagger.fst]:  96%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨„| 5.00M/5.23M [00:01<00:00, 6.07MB/s]Downloading [hi/itn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 5.23M/5.23M [00:01<00:00, 5.02MB/s]
+Downloading [hi/itn/token_orders.json]:   0%|          | 0.00/94.0 [00:00<?, ?B/s]2026-11-30 17:17:19,120 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:19,404 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Fitn%2Ftoken_orders.json HTTP/1.1" 200 94
+Downloading [hi/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 94.0/94.0 [00:00<00:00, 326B/s]Downloading [hi/itn/token_orders.json]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 94.0/94.0 [00:00<00:00, 326B/s]
+Downloading [hi/itn/verbalizer.fst]:   0%|          | 0.00/8.27M [00:00<?, ?B/s]2026-11-30 17:17:19,436 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:19,598 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Fitn%2Fverbalizer.fst HTTP/1.1" 302 340
+2026-11-30 17:17:19,600 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:19,683 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/6a/01/fe19fe901d87fed09ef603506d3eafe190769d627200cbd62194e60d54ea?filename=verbalizer.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030239-ffadd31042584c9dbe59cde50b16d3a2-0-dfa6223946a436c14e0e778084857571 HTTP/1.1" 206 8669254
+Downloading [hi/itn/verbalizer.fst]:  12%|¨€¨‡        | 1.00M/8.27M [00:00<00:02, 2.64MB/s]Downloading [hi/itn/verbalizer.fst]:  24%|¨€¨€¨…       | 2.00M/8.27M [00:00<00:01, 4.02MB/s]Downloading [hi/itn/verbalizer.fst]:  36%|¨€¨€¨€¨ƒ      | 3.00M/8.27M [00:00<00:01, 5.00MB/s]Downloading [hi/itn/verbalizer.fst]:  48%|¨€¨€¨€¨€¨‚     | 4.00M/8.27M [00:00<00:00, 4.94MB/s]Downloading [hi/itn/verbalizer.fst]:  60%|¨€¨€¨€¨€¨€¨€    | 5.00M/8.27M [00:01<00:00, 5.51MB/s]Downloading [hi/itn/verbalizer.fst]:  73%|¨€¨€¨€¨€¨€¨€¨€¨†  | 6.00M/8.27M [00:01<00:00, 5.84MB/s]Downloading [hi/itn/verbalizer.fst]:  85%|¨€¨€¨€¨€¨€¨€¨€¨€¨… | 7.00M/8.27M [00:01<00:00, 6.28MB/s]Downloading [hi/itn/verbalizer.fst]:  97%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨ƒ| 8.00M/8.27M [00:01<00:00, 6.50MB/s]Downloading [hi/itn/verbalizer.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 8.27M/8.27M [00:01<00:00, 5.48MB/s]
+Downloading [hi/tn/tagger.fst]:   0%|          | 0.00/31.0M [00:00<?, ?B/s]2026-11-30 17:17:21,058 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:21,279 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftagger.fst HTTP/1.1" 302 336
+2026-11-30 17:17:21,281 DEBUG Starting new HTTPS connection (1): cdn-lfs-cn-1.modelscope.cn:443
+2026-11-30 17:17:21,348 DEBUG https://cdn-lfs-cn-1.modelscope.cn:443 "GET /prod/lfs-objects/6c/ec/0bf5a10b64518b07a0b5b1807b6fa44943acb90ea72bd6fe7371d27788b2?filename=tagger.fst&namespace=pengzhendong&repository=wetext&revision=master&tag=model&auth_key=1796030240-584e77d1493c4af08b32fd9315995db1-0-5fe9ff71eb95a82ae8d3b7df4389a96b HTTP/1.1" 206 32496634
+Downloading [hi/tn/tagger.fst]:   3%|¨†         | 1.00M/31.0M [00:00<00:13, 2.29MB/s]Downloading [hi/tn/tagger.fst]:   6%|¨ƒ         | 2.00M/31.0M [00:00<00:08, 3.51MB/s]Downloading [hi/tn/tagger.fst]:  10%|¨         | 3.00M/31.0M [00:00<00:07, 4.18MB/s]Downloading [hi/tn/tagger.fst]:  13%|¨€¨†        | 4.00M/31.0M [00:01<00:06, 4.53MB/s]Downloading [hi/tn/tagger.fst]:  16%|¨€¨„        | 5.00M/31.0M [00:01<00:05, 5.15MB/s]Downloading [hi/tn/tagger.fst]:  19%|¨€¨        | 6.00M/31.0M [00:01<00:04, 5.68MB/s]Downloading [hi/tn/tagger.fst]:  23%|¨€¨€¨†       | 7.00M/31.0M [00:01<00:04, 6.12MB/s]Downloading [hi/tn/tagger.fst]:  26%|¨€¨€¨„       | 8.00M/31.0M [00:01<00:04, 5.97MB/s]Downloading [hi/tn/tagger.fst]:  29%|¨€¨€¨       | 9.00M/31.0M [00:01<00:03, 6.27MB/s]Downloading [hi/tn/tagger.fst]:  32%|¨€¨€¨€¨‡      | 10.0M/31.0M [00:01<00:03, 6.40MB/s]Downloading [hi/tn/tagger.fst]:  35%|¨€¨€¨€¨„      | 11.0M/31.0M [00:02<00:03, 6.75MB/s]Downloading [hi/tn/tagger.fst]:  39%|¨€¨€¨€¨‚      | 12.0M/31.0M [00:02<00:02, 7.05MB/s]Downloading [hi/tn/tagger.fst]:  42%|¨€¨€¨€¨€¨‡     | 13.0M/31.0M [00:02<00:02, 6.89MB/s]Downloading [hi/tn/tagger.fst]:  45%|¨€¨€¨€¨€¨„     | 14.0M/31.0M [00:02<00:02, 6.94MB/s]Downloading [hi/tn/tagger.fst]:  48%|¨€¨€¨€¨€¨‚     | 15.0M/31.0M [00:02<00:02, 6.72MB/s]Downloading [hi/tn/tagger.fst]:  52%|¨€¨€¨€¨€¨€¨‡    | 16.0M/31.0M [00:02<00:02, 6.96MB/s]Downloading [hi/tn/tagger.fst]:  55%|¨€¨€¨€¨€¨€¨…    | 17.0M/31.0M [00:02<00:02, 7.29MB/s]Downloading [hi/tn/tagger.fst]:  58%|¨€¨€¨€¨€¨€¨‚    | 18.0M/31.0M [00:03<00:01, 7.14MB/s]Downloading [hi/tn/tagger.fst]:  61%|¨€¨€¨€¨€¨€¨€¨‡   | 19.0M/31.0M [00:03<00:01, 6.37MB/s]Downloading [hi/tn/tagger.fst]:  65%|¨€¨€¨€¨€¨€¨€¨…   | 20.0M/31.0M [00:03<00:01, 6.52MB/s]Downloading [hi/tn/tagger.fst]:  68%|¨€¨€¨€¨€¨€¨€¨‚   | 21.0M/31.0M [00:03<00:01, 5.93MB/s]Downloading [hi/tn/tagger.fst]:  71%|¨€¨€¨€¨€¨€¨€¨€   | 22.0M/31.0M [00:03<00:01, 5.69MB/s]Downloading [hi/tn/tagger.fst]:  74%|¨€¨€¨€¨€¨€¨€¨€¨…  | 23.0M/31.0M [00:04<00:01, 5.80MB/s]Downloading [hi/tn/tagger.fst]:  77%|¨€¨€¨€¨€¨€¨€¨€¨ƒ  | 24.0M/31.0M [00:04<00:01, 5.86MB/s]Downloading [hi/tn/tagger.fst]:  81%|¨€¨€¨€¨€¨€¨€¨€¨€  | 25.0M/31.0M [00:04<00:01, 5.29MB/s]Downloading [hi/tn/tagger.fst]:  84%|¨€¨€¨€¨€¨€¨€¨€¨€¨… | 26.0M/31.0M [00:04<00:00, 5.56MB/s]Downloading [hi/tn/tagger.fst]:  87%|¨€¨€¨€¨€¨€¨€¨€¨€¨ƒ | 27.0M/31.0M [00:04<00:00, 5.78MB/s]Downloading [hi/tn/tagger.fst]:  90%|¨€¨€¨€¨€¨€¨€¨€¨€¨€ | 28.0M/31.0M [00:05<00:00, 5.37MB/s]Downloading [hi/tn/tagger.fst]:  94%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨†| 29.0M/31.0M [00:05<00:00, 5.42MB/s]Downloading [hi/tn/tagger.fst]:  97%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨ƒ| 30.0M/31.0M [00:05<00:00, 5.39MB/s]Downloading [hi/tn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 31.0M/31.0M [00:05<00:00, 5.59MB/s]Downloading [hi/tn/tagger.fst]: 100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 31.0M/31.0M [00:05<00:00, 5.78MB/s]
+Downloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:00<?, ?B/s]2026-11-30 17:17:26,776 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:26,966 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftoken_orders.json HTTP/1.1" 403 137
+2026-11-30 17:17:26,966 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftoken_orders.json'): Retry(total=4, connect=None, read=None, redirect=None, status=None)
+
+Downloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:00<?, ?B/s][ADownloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:00<?, ?B/s]
+2026-11-30 17:17:26,968 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:27,131 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftoken_orders.json HTTP/1.1" 403 137
+2026-11-30 17:17:27,132 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftoken_orders.json'): Retry(total=3, connect=None, read=None, redirect=None, status=None)
+Downloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:00<?, ?B/s]Downloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:02<?, ?B/s]
+2026-11-30 17:17:29,135 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:29,290 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftoken_orders.json HTTP/1.1" 403 137
+2026-11-30 17:17:29,290 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftoken_orders.json'): Retry(total=2, connect=None, read=None, redirect=None, status=None)
+
+Downloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:00<?, ?B/s][ADownloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:04<?, ?B/s]
+2026-11-30 17:17:33,294 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:33,503 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftoken_orders.json HTTP/1.1" 403 137
+2026-11-30 17:17:33,503 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftoken_orders.json'): Retry(total=1, connect=None, read=None, redirect=None, status=None)
+Downloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:00<?, ?B/s]Downloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:08<?, ?B/s]
+2026-11-30 17:17:41,506 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:41,658 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftoken_orders.json HTTP/1.1" 403 137
+2026-11-30 17:17:41,659 DEBUG Incremented Retry for (url='https://www.modelscope.cn/api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftoken_orders.json'): Retry(total=0, connect=None, read=None, redirect=None, status=None)
+
+Downloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:00<?, ?B/s][ADownloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:16<?, ?B/s]
+2026-11-30 17:17:57,662 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:17:57,832 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/repo?Revision=master&FilePath=hi%2Ftn%2Ftoken_orders.json HTTP/1.1" 403 137
+2026-11-30 17:17:57,832 INFO no frontend is avaliable
+Downloading [hi/tn/token_orders.json]:   0%|          | 0.00/203 [00:01<?, ?B/s]
+2026-11-30 17:18:02,540 DEBUG Using proactor: IocpProactor
+2026-11-30 17:18:02,543 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+2026-11-30 17:18:02,561 DEBUG connect_tcp.started host='api.gradio.app' port=443 local_address=None timeout=3 socket_options=None
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.5 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\layouts\column.py:55: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+2026-11-30 17:18:02,807 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001BC83D6B890>
+2026-11-30 17:18:02,822 DEBUG start_tls.started ssl_context=<ssl.SSLContext object at 0x000001BC8073CA70> server_hostname='api.gradio.app' timeout=3
+2026-11-30 17:18:03,160 DEBUG Using proactor: IocpProactor
+* Running on local URL:  http://0.0.0.0:7860
+2026-11-30 17:18:03,216 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=None socket_options=None
+2026-11-30 17:18:03,280 DEBUG start_tls.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001BC83A996D0>
+2026-11-30 17:18:03,280 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:18:03,281 DEBUG send_request_headers.complete
+2026-11-30 17:18:03,281 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:18:03,281 DEBUG send_request_body.complete
+2026-11-30 17:18:03,281 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:18:03,491 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Mon, 30 Nov 2026 09:18:02 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'21'), (b'Connection', b'keep-alive'), (b'Server', b'nginx'), (b'Access-Control-Allow-Origin', b'*')])
+2026-11-30 17:18:03,491 INFO HTTP Request: GET https://api.gradio.app/pkg-version "HTTP/1.1 200 OK"
+2026-11-30 17:18:03,492 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:18:03,492 DEBUG receive_response_body.complete
+2026-11-30 17:18:03,492 DEBUG response_closed.started
+2026-11-30 17:18:03,492 DEBUG response_closed.complete
+2026-11-30 17:18:03,492 DEBUG close.started
+2026-11-30 17:18:03,493 DEBUG close.complete
+2026-11-30 17:18:05,241 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001BC80E5CD10>
+2026-11-30 17:18:05,243 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:18:05,243 DEBUG send_request_headers.complete
+2026-11-30 17:18:05,243 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:18:05,244 DEBUG send_request_body.complete
+2026-11-30 17:18:05,244 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:18:05,245 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:18:04 GMT'), (b'server', b'uvicorn'), (b'content-length', b'4'), (b'content-type', b'application/json')])
+2026-11-30 17:18:05,245 INFO HTTP Request: GET http://localhost:7860/gradio_api/startup-events "HTTP/1.1 200 OK"
+2026-11-30 17:18:05,245 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:18:05,245 DEBUG receive_response_body.complete
+2026-11-30 17:18:05,245 DEBUG response_closed.started
+2026-11-30 17:18:05,246 DEBUG response_closed.complete
+2026-11-30 17:18:05,246 DEBUG close.started
+2026-11-30 17:18:05,246 DEBUG close.complete
+2026-11-30 17:18:05,247 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=3 socket_options=None
+2026-11-30 17:18:05,248 INFO get zero_shot inference request
+  0%|          | 0/1 [00:00<?, ?it/s]2026-11-30 17:18:05,271 WARNING synthesis text ÄãºÃ£¬»¶Ó­Ê¹ÓÃÒ»¼ü×Ô¶¯»¯ÊÓÆµÉú³É²âÊÔ¡£ too short than prompt text You are a helpful assistant.<|endofprompt|>Ï£ÍûÄãÒÔºóÄÜ¹»×öµÄ±ÈÎÒ»¹ºÃßÏ¡£, this may lead to bad performance
+2026-11-30 17:18:06,937 INFO synthesis text ÄãºÃ£¬»¶Ó­Ê¹ÓÃÒ»¼ü×Ô¶¯»¯ÊÓÆµÉú³É²âÊÔ¡£
+2026-11-30 17:18:07,303 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001BC808AD7D0>
+2026-11-30 17:18:07,303 DEBUG send_request_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:18:07,304 DEBUG send_request_headers.complete
+2026-11-30 17:18:07,304 DEBUG send_request_body.started request=<Request [b'HEAD']>
+2026-11-30 17:18:07,305 DEBUG send_request_body.complete
+2026-11-30 17:18:07,305 DEBUG receive_response_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:18:07,310 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:18:06 GMT'), (b'server', b'uvicorn'), (b'content-length', b'37067'), (b'content-type', b'text/html; charset=utf-8')])
+2026-11-30 17:18:07,311 INFO HTTP Request: HEAD http://localhost:7860/ "HTTP/1.1 200 OK"
+2026-11-30 17:18:07,311 DEBUG receive_response_body.started request=<Request [b'HEAD']>
+2026-11-30 17:18:07,311 DEBUG receive_response_body.complete
+2026-11-30 17:18:07,311 DEBUG response_closed.started
+2026-11-30 17:18:07,311 DEBUG response_closed.complete
+2026-11-30 17:18:07,312 DEBUG close.started
+2026-11-30 17:18:07,312 DEBUG close.complete
+
+To create a public link, set `share=True` in `launch()`.
+2026-11-30 17:18:07,317 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+2026-11-30 17:18:18,204 INFO yield speech len 5.28, rtf 2.1338165257916306
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\processing_utils.py:738: UserWarning: Trying to convert audio automatically from float32 to 16-bit int format.
+  warnings.warn(warning.format(data.dtype))
+100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1/1 [00:12<00:00, 12.95s/it]100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1/1 [00:12<00:00, 12.95s/it]
+Sliding Window Attention is enabled but not implemented for `sdpa`; unexpected results may be encountered.
+2026-11-30 17:23:14,690 INFO input frame rate=25
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\torch\nn\utils\weight_norm.py:28: UserWarning: torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.
+  warnings.warn("torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.")
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\onnxruntime\capi\onnxruntime_inference_collection.py:69: UserWarning: Specified provider 'CUDAExecutionProvider' is not in available provider names.Available providers: 'AzureExecutionProvider, CPUExecutionProvider'
+  warnings.warn(
+Downloading Model to directory: C:\Users\LW\.cache\modelscope\hub\pengzhendong/wetext
+2026-11-30 17:23:22,457 DEBUG Starting new HTTPS connection (1): www.modelscope.cn:443
+2026-11-30 17:23:22,678 DEBUG https://www.modelscope.cn:443 "GET /api/v1/models/pengzhendong/wetext/revisions HTTP/1.1" 403 137
+2026-11-30 17:23:22,679 - modelscope - ERROR - Authentication token does not exist, 
+2026-11-30 17:23:22,679 INFO no frontend is avaliable
+2026-11-30 17:23:27,314 DEBUG Using proactor: IocpProactor
+2026-11-30 17:23:27,316 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+2026-11-30 17:23:27,333 DEBUG connect_tcp.started host='api.gradio.app' port=443 local_address=None timeout=3 socket_options=None
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.5 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\components\base.py:201: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\layouts\column.py:55: UserWarning: 'scale' value should be an integer. Using 0.25 will cause issues.
+  warnings.warn(
+2026-11-30 17:23:27,552 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001F35343BF90>
+2026-11-30 17:23:27,552 DEBUG start_tls.started ssl_context=<ssl.SSLContext object at 0x000001F34F9AC050> server_hostname='api.gradio.app' timeout=3
+2026-11-30 17:23:27,971 DEBUG Using proactor: IocpProactor
+* Running on local URL:  http://0.0.0.0:7860
+2026-11-30 17:23:28,029 DEBUG start_tls.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001F355320DD0>
+2026-11-30 17:23:28,029 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:23:28,029 DEBUG send_request_headers.complete
+2026-11-30 17:23:28,030 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:23:28,030 DEBUG send_request_body.complete
+2026-11-30 17:23:28,030 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:23:28,039 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=None socket_options=None
+2026-11-30 17:23:28,245 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Mon, 30 Nov 2026 09:23:27 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'21'), (b'Connection', b'keep-alive'), (b'Server', b'nginx'), (b'Access-Control-Allow-Origin', b'*')])
+2026-11-30 17:23:28,245 INFO HTTP Request: GET https://api.gradio.app/pkg-version "HTTP/1.1 200 OK"
+2026-11-30 17:23:28,246 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:23:28,246 DEBUG receive_response_body.complete
+2026-11-30 17:23:28,246 DEBUG response_closed.started
+2026-11-30 17:23:28,246 DEBUG response_closed.complete
+2026-11-30 17:23:28,246 DEBUG close.started
+2026-11-30 17:23:28,246 DEBUG close.complete
+2026-11-30 17:23:30,077 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001F356B6B8D0>
+2026-11-30 17:23:30,077 DEBUG send_request_headers.started request=<Request [b'GET']>
+2026-11-30 17:23:30,078 DEBUG send_request_headers.complete
+2026-11-30 17:23:30,078 DEBUG send_request_body.started request=<Request [b'GET']>
+2026-11-30 17:23:30,078 DEBUG send_request_body.complete
+2026-11-30 17:23:30,078 DEBUG receive_response_headers.started request=<Request [b'GET']>
+2026-11-30 17:23:30,079 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:23:29 GMT'), (b'server', b'uvicorn'), (b'content-length', b'4'), (b'content-type', b'application/json')])
+2026-11-30 17:23:30,080 INFO HTTP Request: GET http://localhost:7860/gradio_api/startup-events "HTTP/1.1 200 OK"
+2026-11-30 17:23:30,081 DEBUG receive_response_body.started request=<Request [b'GET']>
+2026-11-30 17:23:30,081 DEBUG receive_response_body.complete
+2026-11-30 17:23:30,081 DEBUG response_closed.started
+2026-11-30 17:23:30,081 DEBUG response_closed.complete
+2026-11-30 17:23:30,082 DEBUG close.started
+2026-11-30 17:23:30,082 DEBUG close.complete
+2026-11-30 17:23:30,083 INFO get zero_shot inference request
+2026-11-30 17:23:30,112 DEBUG connect_tcp.started host='localhost' port=7860 local_address=None timeout=3 socket_options=None
+  0%|          | 0/1 [00:00<?, ?it/s]2026-11-30 17:23:30,117 WARNING synthesis text ÍêÕû¿Ú²¥ÎÄ°¸Ô¼180×Ö¡£ too short than prompt text You are a helpful assistant.<|endofprompt|>Ï£ÍûÄãÒÔºóÄÜ¹»×öµÄ±ÈÎÒ»¹ºÃßÏ¡£, this may lead to bad performance
+2026-11-30 17:23:31,794 INFO synthesis text ÍêÕû¿Ú²¥ÎÄ°¸Ô¼180×Ö¡£
+2026-11-30 17:23:32,170 DEBUG connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001F35357DCD0>
+2026-11-30 17:23:32,170 DEBUG send_request_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:23:32,171 DEBUG send_request_headers.complete
+2026-11-30 17:23:32,171 DEBUG send_request_body.started request=<Request [b'HEAD']>
+2026-11-30 17:23:32,172 DEBUG send_request_body.complete
+2026-11-30 17:23:32,172 DEBUG receive_response_headers.started request=<Request [b'HEAD']>
+2026-11-30 17:23:32,177 DEBUG receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'date', b'Mon, 30 Nov 2026 09:23:32 GMT'), (b'server', b'uvicorn'), (b'content-length', b'37067'), (b'content-type', b'text/html; charset=utf-8')])
+2026-11-30 17:23:32,178 INFO HTTP Request: HEAD http://localhost:7860/ "HTTP/1.1 200 OK"
+2026-11-30 17:23:32,178 DEBUG receive_response_body.started request=<Request [b'HEAD']>
+2026-11-30 17:23:32,178 DEBUG receive_response_body.complete
+2026-11-30 17:23:32,178 DEBUG response_closed.started
+2026-11-30 17:23:32,178 DEBUG response_closed.complete
+2026-11-30 17:23:32,179 DEBUG close.started
+2026-11-30 17:23:32,179 DEBUG close.complete
+
+To create a public link, set `share=True` in `launch()`.
+2026-11-30 17:23:32,185 DEBUG Starting new HTTPS connection (1): huggingface.co:443
+2026-11-30 17:23:39,150 INFO yield speech len 3.08, rtf 2.3884522450434695
+D:\Code\mVideo\.venv-cosy\Lib\site-packages\gradio\processing_utils.py:738: UserWarning: Trying to convert audio automatically from float32 to 16-bit int format.
+  warnings.warn(warning.format(data.dtype))
+100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1/1 [00:09<00:00,  9.05s/it]100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1/1 [00:09<00:00,  9.05s/it]
+2026-11-30 17:23:39,477 INFO get zero_shot inference request
+  0%|          | 0/1 [00:00<?, ?it/s]2026-11-30 17:23:39,478 WARNING synthesis text ¿ÚÓï»¯¡¢ÓÐ½Ú×à¸Ð¡£ too short than prompt text You are a helpful assistant.<|endofprompt|>Ï£ÍûÄãÒÔºóÄÜ¹»×öµÄ±ÈÎÒ»¹ºÃßÏ¡£, this may lead to bad performance
+2026-11-30 17:23:40,763 INFO synthesis text ¿ÚÓï»¯¡¢ÓÐ½Ú×à¸Ð¡£
+2026-11-30 17:23:46,076 INFO yield speech len 2.36, rtf 2.2513136015099997
+100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1/1 [00:06<00:00,  6.61s/it]100%|¨€¨€¨€¨€¨€¨€¨€¨€¨€¨€| 1/1 [00:06<00:00,  6.61s/it]

@@ -332,17 +332,29 @@ class CosyVoiceClient:
     @staticmethod
     def _gradio_parse(data: Any) -> bytes | None:
         """从 Gradio 返回值里找音频文件/URL/base64。"""
-        if not isinstance(data, dict):
+        if isinstance(data, list):
+            values = data
+        elif isinstance(data, dict):
+            raw = data.get("data")
+            values = raw if isinstance(raw, list) else [data]
+        else:
             return None
-        values = list(data.get("data") or [])
         for value in values:
             if isinstance(value, dict):
                 path = value.get("path") or value.get("name")
-                if path and Path(str(path)).is_file():
-                    return Path(str(path)).read_bytes()
+                if path:
+                    p = Path(str(path))
+                    if p.is_file():
+                        return p.read_bytes()
                 b64 = str(value.get("data") or "")
                 if b64.startswith("data:"):
                     return base64.b64decode(b64.split(",", 1)[1])
+                url = value.get("url")
+                if url and str(url).startswith("http"):
+                    try:
+                        return requests.get(str(url), timeout=60).content
+                    except Exception:
+                        pass
             elif isinstance(value, str) and Path(value).is_file():
                 return Path(value).read_bytes()
         return None

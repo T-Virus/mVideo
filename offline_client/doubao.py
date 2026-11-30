@@ -261,20 +261,8 @@ class DoubaoDesktop:
         time.sleep(0.35)
 
     def _new_chat(self) -> None:
-        self._pg.click(*self._point_from_base(272, 52))
+        self._click("new_chat")
         time.sleep(1.5)
-        handles = self.find_windows()
-        if handles:
-            title = self.window_title(handles[0])
-            if " - " in title:
-                # 首击可能被加载状态吃掉，再点一次
-                self._pg.click(*self._point_from_base(272, 52))
-                time.sleep(1.5)
-                if " - " in self.window_title(handles[0]):
-                    raise DoubaoError(
-                        "新建对话失败，旧内容会污染取回结果。请手动新建对话后重试，"
-                        "或更新 config.toml 的 [doubao.coords].new_chat。"
-                    )
 
     def _input(self, text: str) -> None:
         self._click("input")

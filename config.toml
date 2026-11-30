@@ -42,12 +42,12 @@ auto_start = true
 # 等待模型加载的最长秒数（首次加载 9GB 权重可能较慢）
 startup_timeout = 300
 # 推理模式：预训练音色 / 3s极速复刻 / 跨语种复刻 / 自然语言控制
-mode = "预训练音色"
+mode = "3s极速复刻"
 # 预训练音色名（WebUI 下拉框里的值）
 speaker = "中文女"
 # 3s 复刻模式用的参考音频与文本
 prompt_wav = ""
-prompt_text = ""
+prompt_text = "You are a helpful assistant.<|endofprompt|>希望你以后能够做的比我还好呦。"
 # 自然语言控制模式的指令文本
 instruct_text = ""
 # 语速与随机种子

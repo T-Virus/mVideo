@@ -55,6 +55,13 @@ def generate_audio(tts_text, mode_checkbox_group, sft_dropdown, prompt_text, pro
         prompt_wav = prompt_wav_record
     else:
         prompt_wav = None
+    # 自动化场景：HTTP 客户端无法上传文件时，使用项目自带参考音频
+    if prompt_wav is None and mode_checkbox_group in ['3s极速复刻', '跨语种复刻', '自然语言控制']:
+        default_prompt_wav = os.path.join(ROOT_DIR, 'asset', 'zero_shot_prompt.wav')
+        if os.path.exists(default_prompt_wav):
+            prompt_wav = default_prompt_wav
+        if prompt_text == '':
+            prompt_text = 'You are a helpful assistant.<|endofprompt|>希望你以后能够做的比我还好呦。'
     # if instruct mode, please make sure that model is iic/CosyVoice-300M-Instruct and not cross_lingual mode
     if mode_checkbox_group in ['自然语言控制']:
         if instruct_text == '':

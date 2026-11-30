@@ -9,12 +9,13 @@ import base64
 import json
 import subprocess
 import sys
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
 # 一段 1 秒静音 wav（44.1k 单声道）
-WAV = Path("C:/Users/LW/AppData/Local/Temp/mock_tts.wav")
+WAV = Path(tempfile.gettempdir()) / "mock_tts.wav"
 
 
 def make_wav() -> None:

@@ -155,7 +155,7 @@ def burn_subtitles(video: Path, srt: Path, out: Path, cfg: Config) -> Path:
 
         probe = subprocess.run(
             [ffmpeg_exe(), "-hide_banner", "-filters"],
-            capture_output=True, text=True, errors="replace", timeout=30,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
         )
         has_ass = " subtitles " in (probe.stdout or "")
     except Exception:
