@@ -71,6 +71,7 @@ class LocalAssetService:
         tags: list[str] | None = None,
         license_info: str = "用户自有/已授权",
         source: str = "local-upload",
+        extra: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """上传素材：同名不覆盖，自动追加唯一后缀。原文件永不删除或修改。"""
         src = Path(src_path)
@@ -98,6 +99,8 @@ class LocalAssetService:
             "usage_count": 0,
             "created_at": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
         }
+        if extra:
+            asset.update(extra)
         index = self._load_index()
         index.setdefault("assets", []).append(asset)
         self._save_index(index)

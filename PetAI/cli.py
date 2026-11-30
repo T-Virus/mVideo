@@ -4,6 +4,8 @@
   python -m PetAI.cli init          # 初始化数据库与配置模板
   python -m PetAI.cli status        # 查看本地引擎与付费闸门状态（默认应全部关闭）
   python -m PetAI.cli test-deepseek # 仅在你手动启用 DeepSeek 后使用
+  python -m PetAI.cli stock-search "cat in box" --kind video
+  python -m PetAI.cli stock-import "cat in box" --count 3
 """
 from __future__ import annotations
 
@@ -75,6 +77,49 @@ def cmd_list_productions() -> int:
     return 0
 
 
+def _stock_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("query", help="搜索词，例如 cat in box")
+    parser.add_argument("--kind", choices=("video",), default="video", help="只获取视频素材")
+    parser.add_argument("--provider", choices=("pexels", "pixabay", "coverr"), default="pexels")
+    parser.add_argument("--orientation", choices=("portrait", "landscape", "square"), default="portrait")
+    parser.add_argument("--limit", type=int, default=10, help="检索条数")
+
+
+def cmd_stock_search(args: argparse.Namespace) -> int:
+    from PetAI.app.bootstrap import create_app
+
+    app = create_app()
+    try:
+        results = app.stock.search(
+            args.query, kind=args.kind, provider=args.provider,
+            limit=args.limit, orientation=args.orientation,
+        )
+    except Exception as exc:  # noqa: BLE001 - CLI 需要把闸门/凭据错误展示给用户
+        print(f"[stock-search] 失败: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(results, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_stock_import(args: argparse.Namespace) -> int:
+    from PetAI.app.bootstrap import create_app
+
+    app = create_app()
+    category = "video" if args.kind == "video" else "educational"
+    if args.category:
+        category = args.category
+    try:
+        assets = app.stock.find_and_import(
+            args.query, kind=args.kind, count=args.limit, provider=args.provider,
+            category=category, orientation=args.orientation,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[stock-import] 失败: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(assets, ensure_ascii=False, indent=2))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="PetAI", description="Pet AI Content Factory 工具")
     sub = parser.add_subparsers(dest="command")
@@ -83,14 +128,22 @@ def main() -> int:
     sub.add_parser("test-deepseek", help="测试 DeepSeek 连接")
     sub.add_parser("tts-status", help="查看本地 TTS 能力与许可证")
     sub.add_parser("productions", help="列出视频生产记录")
+    search_parser = sub.add_parser("stock-search", help="检索正版图库素材（不下载）")
+    _stock_args(search_parser)
+    import_parser = sub.add_parser("stock-import", help="检索并下载素材入库")
+    _stock_args(import_parser)
+    import_parser.add_argument("--category", default="", help="素材分类，默认 video / educational")
     args = parser.parse_args()
-    return {
-        "init": cmd_init,
-        "status": cmd_status,
-        "test-deepseek": cmd_test_deepseek,
-        "tts-status": cmd_tts_status,
-        "productions": cmd_list_productions,
-    }.get(args.command, lambda: (parser.print_help(), 2)[1])()
+    handlers = {
+        "init": lambda: cmd_init(),
+        "status": lambda: cmd_status(),
+        "test-deepseek": lambda: cmd_test_deepseek(),
+        "tts-status": lambda: cmd_tts_status(),
+        "productions": lambda: cmd_list_productions(),
+        "stock-search": lambda: cmd_stock_search(args),
+        "stock-import": lambda: cmd_stock_import(args),
+    }
+    return handlers.get(args.command, lambda: (parser.print_help(), 2)[1])()
 
 
 if __name__ == "__main__":

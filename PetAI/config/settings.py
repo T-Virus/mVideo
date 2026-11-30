@@ -47,7 +47,12 @@ API_KEY_ENV = {
     Service.AI_IMAGE: "PETAI_AI_IMAGE_API_KEY",
     Service.AI_VIDEO: "PETAI_AI_VIDEO_API_KEY",
     Service.ONLINE_TTS: "PETAI_ONLINE_TTS_API_KEY",
+    # 网络素材闸门接受任一图库视频源的 Key，具体 provider 由调用方再校验。
+    Service.NETWORK_ASSET: "PETAI_PEXELS_API_KEY / PETAI_PIXABAY_API_KEY / PETAI_COVERR_API_KEY",
 }
+STOCK_API_KEY_ENVS = (
+    "PETAI_PEXELS_API_KEY", "PETAI_PIXABAY_API_KEY", "PETAI_COVERR_API_KEY",
+)
 
 # 默认值：所有付费服务（含 DeepSeek）关闭；文本生成走豆包，配音走 SAPI，本地素材优先。
 # 想恢复付费 API：手动把 petai.toml 的 [services].deepseek 与 [script].engine 改回即可，
@@ -81,6 +86,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # 豆包朗读不导出音频，故配音改用 Windows SAPI5 离线语音（sapi）。
     "script": {
         "engine": "doubao-desktop",   # doubao-desktop / deepseek
+    },
+    # 图库视频素材检索：默认关闭，必须由用户开启 network_asset 并填入对应 Key。
+    "network_asset": {
+        "providers": ["pexels", "pixabay", "coverr"],
+        "orientation": "portrait",    # portrait / landscape / square
+        "per_page": 15,
+        "max_download_mb": 200,
     },
     # 本地 TTS：piper（需模型）/ sapi（Windows 自带，零成本）/ uploaded（用户文件）。
     # 绝不自动切换到在线/付费 TTS。模型许可证与语言支持单独记录。
@@ -231,19 +243,30 @@ class PetConfig:
     def set_service(self, service: Service, enabled: bool) -> None:
         self.data.setdefault("services", {})[service.value] = bool(enabled)
 
+    def env_value(self, name: str) -> str | None:
+        """读取单个环境变量或 .env 值；环境变量优先。"""
+        if not name:
+            return None
+        return os.environ.get(name) or self._env_data.get(name)
+
     def api_key(self, service: Service) -> str | None:
         """从环境变量或 .env 读取 Key；环境变量优先。绝不落盘到配置或日志。"""
-        env_name = API_KEY_ENV.get(service)
-        if not env_name:
-            return None
-        value = os.environ.get(env_name) or self._env_data.get(env_name)
-        if not value:
-            return None
-        # 忽略模板占位值，避免把"未配置"误判为"已连接"
-        lowered = value.lower()
-        if "your_" in lowered or lowered in {"changeme", "placeholder", "none", "todo"}:
-            return None
-        return value
+        env_names = (
+            STOCK_API_KEY_ENVS if service is Service.NETWORK_ASSET
+            else (API_KEY_ENV.get(service),)
+        )
+        for env_name in env_names:
+            if not env_name:
+                continue
+            value = self.env_value(env_name)
+            if not value:
+                continue
+            # 忽略模板占位值，避免把"未配置"误判为"已连接"
+            lowered = str(value).lower()
+            if "your_" in lowered or lowered in {"changeme", "placeholder", "none", "todo"}:
+                continue
+            return value
+        return None
 
     def has_api_key(self, service: Service) -> bool:
         return bool(self.api_key(service))

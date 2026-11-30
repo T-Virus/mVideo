@@ -1,0 +1,76 @@
+# 离线视频客户端配置
+# 所有坐标以 1920x1080 为基准，其他分辨率自动按比例缩放
+
+[app]
+name = "离线视频客户端"
+# 生成日志/产物使用的语言：zh / en
+language = "zh"
+# 日志级别：DEBUG / INFO / WARNING
+log_level = "INFO"
+
+[doubao]
+# 豆包客户端路径，留空自动探测
+executable = ""
+# 生成图片的下载目录，留空用 ~/Downloads
+download_dir = ""
+# 生成后等待秒数（实测约 38s，留余量）
+image_wait_seconds = 45
+# 脚本生成等待秒数
+script_wait_seconds = 30
+# 轮询取回复的间隔秒数
+poll_seconds = 5
+# 界面坐标；豆包改版后只改这里，不改代码
+[doubao.coords]
+input = [900, 965]
+send = [1416, 985]
+new_chat = [272, 52]
+script_copy = [631, 848]
+script_reply = [980, 500]
+download = [1865, 104]
+close_preview = [1896, 59]
+image_mode = [969, 965]
+video_mode = [1164, 965]
+
+[cosyvoice]
+# 本地 CosyVoice WebUI 地址（start_webui.bat 默认 7860）
+base_url = "http://127.0.0.1:7860"
+# 推理模式：预训练音色 / 3s极速复刻 / 跨语种复刻 / 自然语言控制
+mode = "预训练音色"
+# 预训练音色名（WebUI 下拉框里的值）
+speaker = "中文女"
+# 3s 复刻模式用的参考音频与文本
+prompt_wav = ""
+prompt_text = ""
+# 自然语言控制模式的指令文本
+instruct_text = ""
+# 语速与随机种子
+speed = 1.0
+seed = 0
+# 请求超时秒数
+timeout = 180
+
+[script]
+# 口播目标时长（秒）
+duration_seconds = 45
+# 分镜数量目标
+shot_count = 6
+# 脚本风格描述
+style = "轻松有趣的科普短视频，口语化、有画面感"
+
+[pipeline]
+# 素材来源：doubao（豆包 GUI 生成）/ local（本地素材库）/ auto（优先豆包，失败用本地）
+asset_source = "auto"
+# local/auto 模式下扫描的本地素材目录（留空用 storage/assets）
+local_asset_dir = ""
+
+[video]
+width = 1080
+height = 1920
+fps = 25
+# 字幕字号（1080 宽画面建议 12-14）
+subtitle_font_size = 13
+subtitle_font = "Microsoft YaHei"
+# 是否烧录字幕
+burn_subtitle = true
+# 图片素材单次片段最长秒数
+max_clip_seconds = 6

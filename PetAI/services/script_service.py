@@ -187,6 +187,43 @@ class ScriptService:
         logger.info("脚本已生成 id=%s lang=%s type=%s", record["script_id"], language, script_type)
         return self.get(record["script_id"])
 
+    def create_manual(
+        self,
+        topic_id: str,
+        language: str,
+        content: str,
+        title: str = "",
+        description: str = "",
+        hashtags: list[str] | None = None,
+        storyboard: list[dict[str, Any]] | None = None,
+        task_id: str = "",
+    ) -> dict[str, Any]:
+        """把用户手写的脚本入库，供发布包与脚本复用；不调用任何 AI 服务。"""
+        if language not in (LANG_ZH, LANG_EN):
+            raise ValueError("language 必须是 zh 或 en")
+        content = str(content or "").strip()
+        if not content:
+            raise ValueError("脚本正文不能为空")
+        normalized = self._normalize_storyboard(storyboard, content, 45)
+        record = {
+            "script_id": uuid.uuid4().hex,
+            "topic_id": topic_id,
+            "task_id": task_id,
+            "language": language,
+            "script_type": "manual",
+            "content": content,
+            "storyboard": repo.dump_json(normalized),
+            "title": str(title or content[:24]),
+            "description": str(description or content[:120]),
+            "hashtags": repo.dump_json(self._as_list(hashtags)),
+            "asset_keywords": repo.dump_json([]),
+            "knowledge_ids": repo.dump_json([]),
+            "review_status": REVIEW_APPROVED,
+        }
+        repo.insert(self.TABLE, record)
+        logger.info("手动脚本已入库 id=%s lang=%s", record["script_id"], language)
+        return self.get(record["script_id"])
+
     def generate_bilingual(
         self,
         topic_id: str,

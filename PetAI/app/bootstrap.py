@@ -19,6 +19,7 @@ from PetAI.services.script_service import ScriptService
 from PetAI.services.publish_service import PublishService
 from PetAI.services.tts_service import TTSService
 from PetAI.services.sapi_tts_service import SAPITTSService
+from PetAI.services.stock_asset_service import StockAssetService
 from PetAI.services.subtitle_service import SubtitleService
 from PetAI.services.video_service import VideoService
 from PetAI.utils.safe_log import configure_logging, refresh_secret_patterns
@@ -30,6 +31,7 @@ class PetApp:
     guard: CostGuard
     deepseek: DeepSeekService
     assets: LocalAssetService
+    stock: StockAssetService
     topics: TopicService
     knowledge: KnowledgeService
     scripts: ScriptService
@@ -62,6 +64,7 @@ def create_app(
     guard = CostGuard(config)
     deepseek = DeepSeekService(config, guard)  # 默认关闭，仅供手动启用
     assets = LocalAssetService(config, guard)
+    stock = StockAssetService(config, guard, assets)
     tts = TTSService(config, guard)
     sapi = SAPITTSService(config)
     tts.sapi = sapi  # Windows 自带离线语音，零成本
@@ -80,6 +83,7 @@ def create_app(
         guard=guard,
         deepseek=deepseek,
         assets=assets,
+        stock=stock,
         topics=topics,
         knowledge=knowledge,
         scripts=scripts,

@@ -49,6 +49,15 @@ input_cache_hit_per_million = 0.022
 [script]
 engine = "doubao-desktop"
 
+# ===== 视频素材检索（默认关闭）=====
+# 开启前必须先在 .env 填 PETAI_PEXELS_API_KEY / PETAI_PIXABAY_API_KEY / PETAI_COVERR_API_KEY 之一。
+# 只从这些视频源的官方 API 获取片段，来源信息留存在本地索引。
+[network_asset]
+providers = ["pexels", "pixabay", "coverr"]
+orientation = "portrait"     # portrait / landscape / square
+per_page = 15
+max_download_mb = 200
+
 [tts]
 engine = "sapi"              # sapi=Windows 自带离线语音（零成本）；piper=需模型
 piper_executable = ""        # 留空则从 PATH 查找；也可填绝对路径
