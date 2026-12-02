@@ -204,24 +204,63 @@ def text_to_caption_lines(text: str, max_width: int = MAX_CJK_PER_LINE) -> list[
     return result
 
 
-def build_srt(segments, output: Path, max_width: int = MAX_CJK_PER_LINE,
-              total_duration: float = 0.0) -> Path:
-    """一条字幕对应一个音频段（也就是一个分镜），时间轴严格贴音频，不超总时长。"""
+def _split_single_line(text: str, max_width: float) -> list[str]:
+    """把长句切成多条单行字幕，优先在标点/空格处断开。"""
+    text = re.sub(r"\s+", " ", text).strip()
+    # 英文句子里残留的中文句号（旧缓存）统一改成英文句号
+    if text and sum(c.isalpha() and ord(c) < 128 for c in text) > 2:
+        text = text.replace("。", ".")
+    if not text:
+        return []
+    if _display_len(text) <= max_width:
+        return [text]
+
+    # 先按空格/标点切成词块，再顺序打包到单行容量内（不会丢字、不会重复）
+    tokens = re.findall(r"[^\s，,、。！？；.!?;]+[。！？；.!?;]?|[。！？；.!?;]+", text)
+    pieces: list[str] = []
+    buf = ""
+    for token in tokens:
+        candidate = (buf + " " + token).strip()
+        if buf and _display_len(candidate) > max_width:
+            pieces.append(buf)
+            buf = token
+        else:
+            buf = candidate
+    if buf:
+        pieces.append(buf)
+    return [p for p in pieces if p]
+
+
+def build_srt(
+    segments, output: Path, max_width: int = MAX_CJK_PER_LINE,
+    total_duration: float = 0.0, single_line: bool = True,
+) -> Path:
+    """生成字幕：单行模式下长句拆成多条并按字数均分音频段时间，避免一屏多行。"""
     limit = float(total_duration or 0.0)
     entries: list[tuple[float, float, str]] = []
     for seg in segments:
         text = str(seg.text or "").strip()
         if not text:
             continue
-        caps = text_to_caption_lines(text, max_width)
-        caption = "\n".join(caps) if caps else text
         start = max(0.0, float(seg.start))
         end = max(start + 0.2, float(seg.end))
         if limit > 0:
             end = min(end, limit)
         if end <= start:
             continue
-        entries.append((start, end, caption))
+        if single_line:
+            pieces = _split_single_line(text, max_width)
+            weights = [max(0.5, _display_len(p)) for p in pieces]
+            total_w = sum(weights)
+            cursor = start
+            for i, (piece, weight) in enumerate(zip(pieces, weights)):
+                nxt = end if i == len(pieces) - 1 else cursor + (end - start) * weight / total_w
+                if nxt > cursor:
+                    entries.append((cursor, nxt, piece))
+                cursor = nxt
+        else:
+            caps = text_to_caption_lines(text, max_width)
+            entries.append((start, end, "\n".join(caps) if caps else text))
 
     fixed: list[tuple[float, float, str]] = []
     prev_end = 0.0

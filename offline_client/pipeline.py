@@ -488,6 +488,11 @@ class Pipeline:
             })
         return assets
 
+    @staticmethod
+    def _is_english(text: str) -> bool:
+        letters = [c for c in text if c.isalpha()]
+        return bool(letters) and sum(ord(c) < 128 for c in letters) / len(letters) > 0.7
+
     def _voice_lines(self, script: dict) -> list[str]:
         """按分镜 caption 逐句配音，一句对应一个画面，不二次切分。"""
         mode = str(self.cfg.get("script", "voice_from", "captions") or "captions")
@@ -496,7 +501,12 @@ class Pipeline:
             for shot in script.get("storyboard", []):
                 line = str(shot.get("caption") or "").strip()
                 if line and not has_template_markers(line):
-                    lines.append(line if line[-1] in "。！？；" else line + "。")
+                    # 英文标点用英文句号，中文才补中文句号；避免字幕出现 "ours.。"
+                    english = self._is_english(line)
+                    ends = ".!?;…" if english else "。！？；…"
+                    if line[-1] not in ends:
+                        line = line + ("." if english else "。")
+                    lines.append(line)
             if lines:
                 return lines
         return [str(script.get("script") or "")]
@@ -519,12 +529,17 @@ class Pipeline:
             cached_speaker = str(d.get("speaker") or "")
             cached_sig = str(d.get("voice_signature") or "")
             wanted_sig = self.tts.voice_signature(wanted)
+            cached_text = str(d.get("text_hash") or "")
+            wanted_text = stable_id("|".join(self._voice_lines(script)))
             if (
                 mode == "captions" and len(segments) != shot_count
-            ) or (cached_speaker and cached_speaker != wanted) or (cached_sig != wanted_sig):
+            ) or (cached_speaker and cached_speaker != wanted) or (cached_sig != wanted_sig) or (
+                cached_text and cached_text != wanted_text
+            ):
                 logger.warning(
                     f"[3/5] 配音缓存失效（音色 {cached_speaker or '?'} → {wanted}，"
-                    f"合成配置 {cached_sig or '旧格式'} → {wanted_sig}），重新生成"
+                    f"合成配置 {cached_sig or '旧格式'} → {wanted_sig}，"
+                    f"文本 {cached_text or '旧格式'} → {wanted_text}），重新生成"
                 )
             else:
                 logger.info(f"[3/5] 复用已有配音（{cached_speaker or wanted}）")
@@ -562,6 +577,7 @@ class Pipeline:
                 "engine": voice.engine,
                 "speaker": wanted,
                 "voice_signature": self.tts.voice_signature(wanted),
+                "text_hash": stable_id("|".join(lines)),
             }, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
@@ -573,7 +589,14 @@ class Pipeline:
         out = job / f"subtitle{suffix}.srt"
         logger.info("[4/5] 字幕层：生成 SRT")
         progress and progress(4, 5, "生成字幕")
-        return subtitle.build_srt(voice.segments, out, total_duration=voice.duration)
+        width = int(self.cfg.get("video", "width", 1080) or 1080)
+        size = int(self.cfg.get("video", "subtitle_font_size", 13) or 13)
+        # 画面宽度减去两侧留白后，按字号估算一行可容纳的字符数（中文=1字宽，英文约0.55）
+        max_width = max(12, int((width * 0.9) / max(10, size)))
+        return subtitle.build_srt(
+            voice.segments, out, max_width=max_width,
+            total_duration=voice.duration, single_line=True,
+        )
 
     def step_compose(
         self, assets: list[dict], script: dict, voice, srt: Path, topic: str,

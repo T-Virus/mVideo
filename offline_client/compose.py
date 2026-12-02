@@ -141,15 +141,57 @@ def mux_audio(video: Path, voice: Path, out: Path, duration: float) -> Path:
     return out
 
 
-def burn_subtitles(video: Path, srt: Path, out: Path, cfg: Config) -> Path:
-    """优先 libass；静态 ffmpeg 无 libass 时用 drawtext 兜底。"""
+def _ass_time(sec: float) -> str:
+    ms = max(0, int(round(sec * 1000)))
+    h, ms = divmod(ms, 3_600_000)
+    m, ms = divmod(ms, 60_000)
+    s, ms = divmod(ms, 1000)
+    return f"{h}:{m:02d}:{s:02d}.{ms // 10:02d}"
+
+
+def _srt_to_ass(srt: Path, ass: Path, cfg: Config, width: int, height: int) -> Path:
+    """把 SRT 转成 ASS，并显式声明 PlayRes，让 FontSize 按目标像素生效。"""
+    import re
+
     font = str(cfg.get("video", "subtitle_font", "Microsoft YaHei"))
-    size = int(cfg.get("video", "subtitle_font_size", 13))
-    style = (
-        f"FontName={font},FontSize={size},PrimaryColour=&H00FFFFFF,"
-        "OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,"
-        "Alignment=2,MarginV=60"
+    size = int(cfg.get("video", "subtitle_font_size", 13) or 13)
+    margin_v = int(height * 0.08)
+    header = (
+        "[Script Info]\nScriptType: v4.00+\n"
+        f"PlayResX: {width}\nPlayResY: {height}\nWrapStyle: 2\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
+        "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, "
+        "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
+        "MarginL, MarginR, MarginV, Encoding\n"
+        f"Style: Default,{font},{size},&H00FFFFFF,&H000000FF,&H00000000,"
+        f"&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,40,40,{margin_v},1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
+    text = srt.read_text(encoding="utf-8").strip()
+    events: list[str] = []
+    for block in re.split(r"\n\s*\n", text):
+        lines = [ln for ln in block.splitlines() if ln.strip()]
+        if len(lines) < 3:
+            continue
+        m = re.search(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)", lines[1])
+        if not m:
+            continue
+        g = [int(x) for x in m.groups()]
+        start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
+        end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
+        caption = "\\N".join(ln.strip() for ln in lines[2:])
+        caption = caption.replace("{", "(").replace("}", ")")
+        events.append(
+            f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},Default,,0,0,0,,{caption}"
+        )
+    ass.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+    return ass
+
+
+def burn_subtitles(video: Path, srt: Path, out: Path, cfg: Config) -> Path:
+    """ASS 显式 PlayRes 烧字幕，字号按画面像素生效；无 libass 则跳过。"""
     try:
         import subprocess
 
@@ -162,15 +204,19 @@ def burn_subtitles(video: Path, srt: Path, out: Path, cfg: Config) -> Path:
         has_ass = False
 
     if has_ass:
+        width = int(cfg.get("video", "width", 1080) or 1080)
+        height = int(cfg.get("video", "height", 1920) or 1920)
+        ass = srt.with_suffix(".ass")
+        _srt_to_ass(srt, ass, cfg, width, height)
         # 切到字幕目录，滤镜里只写文件名，绕开 Windows 盘符冒号转义
         run_cmd([
             ffmpeg_exe(), "-y", "-i", str(video),
-            "-vf", f"subtitles={srt.name}:force_style='{style}'",
+            "-vf", f"ass={ass.name}",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
             "-pix_fmt", "yuv420p", "-c:a", "copy",
             "-movflags", "+faststart", str(out.resolve()),
         ], cwd=srt.parent)
-        logger.info("字幕已烧录（libass）")
+        logger.info(f"字幕已烧录（ASS PlayRes {width}x{height}）")
         return out
 
     logger.warning("当前 ffmpeg 无 libass，输出无字幕版本（可用 drawtext 方案扩展）")

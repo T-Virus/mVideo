@@ -118,8 +118,8 @@ strip_video_audio = true
 width = 1080
 height = 1920
 fps = 25
-# 字幕字号（1080 宽画面建议 12-14）
-subtitle_font_size = 13
+# 字幕字号（按画面像素，1080 宽建议 44-52）
+subtitle_font_size = 48
 subtitle_font = "Microsoft YaHei"
 # 是否烧录字幕
 burn_subtitle = true
