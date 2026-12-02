@@ -113,21 +113,26 @@ def _render_result(result) -> None:
         )
 
 
-def _render_task_panel(ctrl: TaskController, result_renderer=None) -> None:
-    """展示当前任务状态与操作按钮；活动任务自动刷新。"""
+def _render_task_panel(
+    ctrl: TaskController, result_renderer=None, *, key_prefix: str = "task",
+) -> None:
+    """展示当前任务状态与操作按钮；活动任务自动刷新。
+
+    key_prefix 区分不同面板（热门选题 / 视频生成），避免 Streamlit 按钮 ID 冲突。
+    """
     s = ctrl.status
     if s.state in ACTIVE_STATES:
         elapsed = max(0, int(time.time() - s.started_at)) if s.started_at else 0
         st.progress(s.progress, text=f"步骤 {s.step}/{s.total_steps}：{s.message}")
         st.caption(f"主题：{s.topic or '-'} · 已运行 {elapsed}s · 状态 {s.state.value}")
         c1, c2, c3 = st.columns([1, 1, 1])
-        if c1.button("停止（当前步骤后）", use_container_width=True):
+        if c1.button("停止（当前步骤后）", key=f"{key_prefix}_stop", use_container_width=True):
             ctrl.stop()
             st.rerun()
-        if c2.button("取消（立即）", use_container_width=True):
+        if c2.button("取消（立即）", key=f"{key_prefix}_cancel", use_container_width=True):
             ctrl.cancel()
             st.rerun()
-        if c3.button("刷新状态", use_container_width=True):
+        if c3.button("刷新状态", key=f"{key_prefix}_refresh", use_container_width=True):
             st.rerun()
         time.sleep(0.6)
         st.rerun()
@@ -136,25 +141,25 @@ def _render_task_panel(ctrl: TaskController, result_renderer=None) -> None:
             result_renderer(s.result)
         else:
             _render_result(s.result)
-        if st.button("开始新任务"):
+        if st.button("开始新任务", key=f"{key_prefix}_new"):
             ctrl.reset()
             st.rerun()
     elif s.state in (TaskState.STOPPED, TaskState.CANCELLED):
         st.warning(f"任务已{'停止' if s.state == TaskState.STOPPED else '取消'}：{s.message}（完成步骤 {s.step}/{s.total_steps}）")
         c1, c2 = st.columns(2)
-        if c1.button("继续生成（复用缓存）", type="primary"):
+        if c1.button("继续生成（复用缓存）", key=f"{key_prefix}_resume", type="primary"):
             ctrl.resume()
             st.rerun()
-        if c2.button("放弃并新建"):
+        if c2.button("放弃并新建", key=f"{key_prefix}_discard"):
             ctrl.reset()
             st.rerun()
     elif s.state == TaskState.FAILED:
         st.error(f"任务失败（步骤 {s.failed_step}/{s.total_steps}）：{s.error}")
         c1, c2 = st.columns(2)
-        if c1.button("重试（复用缓存）", type="primary"):
+        if c1.button("重试（复用缓存）", key=f"{key_prefix}_retry", type="primary"):
             ctrl.retry()
             st.rerun()
-        if c2.button("放弃并新建"):
+        if c2.button("放弃并新建", key=f"{key_prefix}_discard_failed"):
             ctrl.reset()
             st.rerun()
 
@@ -240,7 +245,8 @@ def page_create() -> None:
         hot_ctrl = _controller("hot_task_ctrl")
         video_ctrl = _controller("task_ctrl")
         if st.button(
-            "从豆包发现热门选题", type="primary", disabled=hot_ctrl.is_active()
+            "从豆包发现热门选题", key="hot_discover", type="primary",
+            disabled=hot_ctrl.is_active(),
         ):
             if video_ctrl.is_active():
                 st.error("视频生成任务正在进行，请等待完成或先停止。")
@@ -252,7 +258,7 @@ def page_create() -> None:
                 )
                 if ok:
                     st.rerun()
-        _render_task_panel(hot_ctrl, result_renderer=_render_hot_result)
+        _render_task_panel(hot_ctrl, result_renderer=_render_hot_result, key_prefix="hot")
         data = st.session_state.get("hot_result") or service.cached()
         if data:
             st.caption(f"来源：{data.get('data_source', '')} · 时间：{data.get('generated_at', '')}")
@@ -321,11 +327,14 @@ def page_create() -> None:
     # 底部：任务控制
     st.subheader("3 · 生成任务")
     ctrl = _controller()
-    _render_task_panel(ctrl)
+    _render_task_panel(ctrl, key_prefix="video")
     if ctrl.status.state != TaskState.IDLE:
         return
 
-    if st.button("开始生成", type="primary", disabled=not topic.strip(), use_container_width=True):
+    if st.button(
+        "开始生成", key="video_generate", type="primary",
+        disabled=not topic.strip(), use_container_width=True,
+    ):
         if not topic.strip():
             return
         if _controller("hot_task_ctrl").is_active():
@@ -441,17 +450,17 @@ def page_status() -> None:
     st.caption("生成视频时客户端会自动拉起本地语音服务，不用手动开其它窗口。")
     if ok:
         st.success(msg)
-        if st.button("停止服务"):
+        if st.button("停止服务", key="svc_stop"):
             svc.stop()
             st.rerun()
     else:
         c1, c2 = st.columns(2)
-        if c1.button("立即启动服务", type="primary"):
+        if c1.button("立即启动服务", key="svc_start", type="primary"):
             with st.spinner("正在启动本地语音引擎..."):
                 ok2, msg2 = svc.ensure_started()
             (st.success if ok2 else st.error)(msg2)
             st.rerun()
-        if not svc.runtime_ready and c2.button("初始化运行环境（仅一次）"):
+        if not svc.runtime_ready and c2.button("初始化运行环境（仅一次）", key="svc_setup"):
             box = st.empty()
             text = ""
             for line in svc.setup_environment_stream():
