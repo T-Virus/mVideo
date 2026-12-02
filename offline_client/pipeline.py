@@ -16,7 +16,7 @@ from loguru import logger
 
 from . import compose, subtitle
 from .config import Config
-from .content_types import resolve as resolve_content_type
+from .content_types import resolve as resolve_content_type, script_chars
 from .cosyvoice_service import CosyVoiceService
 from .doubao import DoubaoDesktop, extract_json, has_template_markers, looks_like_result
 from .media import cleanup_normalized, files_signature, normalize_files
@@ -52,6 +52,8 @@ SCRIPT_PROMPT = """你是短视频编剧。针对下面主题写一条能直接�
 LOCALIZE_PROMPT = """Rewrite the following Chinese short-video script into natural, idiomatic English
 for an English-speaking audience. Do NOT translate word by word; localize the expression
 while keeping exactly the same facts, structure and number of shots.
+The English voiceover should be about {chars} characters total (roughly {seconds} seconds when
+spoken), so the video duration matches the target; keep each shot's caption proportionate.
 Keep the same visual descriptions and asset_keyword for each shot; rewrite only the
 voiceover text (script, caption) and the title/hashtags in English.
 Do not invent new facts. Output ONLY one JSON object with the same keys:
@@ -108,15 +110,20 @@ class Pipeline:
         if cache.is_file():
             cached = json.loads(cache.read_text(encoding="utf-8"))
             relevance = self._topic_relevance(topic, cached)
-            if self._valid_script(cached) and relevance >= 0.34:
+            cached_chars = int(cached.get("target_chars") or 0)
+            want_chars = script_chars(int(plan["duration"]) if plan else int(self.cfg.get("script", "duration_seconds", 0) or 0) or 50, "zh")
+            length_ok = not cached_chars or abs(cached_chars - want_chars) <= max(20, want_chars * 0.15)
+            if self._valid_script(cached) and relevance >= 0.34 and length_ok:
                 logger.info(f"[1/5] 复用已有脚本（主题契合度 {relevance:.0%}）")
                 return cached
-            logger.warning(f"[1/5] 缓存脚本主题契合度 {relevance:.0%}，重新生成")
+            reason = "主题不符" if relevance < 0.34 else ("字数与目标时长不符" if not length_ok else "无效")
+            logger.warning(f"[1/5] 缓存脚本{reason}（{cached_chars}→{want_chars}字），重新生成")
             cache.unlink(missing_ok=True)
         logger.info("[1/5] 脚本层：生成分镜脚本")
         progress and progress(1, 5, "生成脚本")
         plan = plan or resolve_content_type(self.cfg)
         duration, shots_n = int(plan["duration"]), int(plan["shots"])
+        chars = script_chars(duration, "zh")
         style = str(self.cfg.get("script", "style", "科普短视频"))
         data: dict[str, Any] = {}
         for attempt in range(1, 3 if not self.mock else 2):
@@ -126,8 +133,8 @@ class Pipeline:
                 prompt = SCRIPT_PROMPT.format(
                     topic=topic, style=style, duration=duration,
                     content_type=plan["label"], logic=plan["logic"],
-                    chars=duration * 4, shots=shots_n,
-                    per_shot=max(8, int(duration * 4 / shots_n)),
+                    chars=chars, shots=shots_n,
+                    per_shot=max(8, int(chars / shots_n)),
                     seconds=round(duration / shots_n, 1),
                     context=str(context or "").strip() or "（无，按主题自由创作）",
                     asset_keywords=str(asset_keywords or "").strip() or "（未指定，按主题选择）",
@@ -152,6 +159,8 @@ class Pipeline:
             )
         data["topic"] = topic
         data["asset_keywords"] = str(asset_keywords or "").strip()
+        data["target_chars"] = chars
+        data["target_seconds"] = duration
         cache.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         return data
 
@@ -305,13 +314,19 @@ class Pipeline:
 
     def step_localize(self, script: dict, job: Path, progress: Progress | None = None) -> dict[str, Any]:
         """把中文脚本本地化为英文脚本（不是逐字翻译），复用同一批分镜和素材。"""
+        shots_n = len(script.get("storyboard", []))
         cache = job / "script_en.json"
         if cache.is_file():
             try:
                 cached = json.loads(cache.read_text(encoding="utf-8"))
-                if self._valid_script(cached) and len(cached.get("storyboard", [])) == len(script.get("storyboard", [])):
+                if (
+                    self._valid_script(cached)
+                    and len(cached.get("storyboard", [])) == shots_n
+                    and self._english_ratio(cached) >= 0.7
+                ):
                     logger.info("[1/5] 复用已有英文脚本")
                     return cached
+                logger.warning("[1/5] 英文脚本缓存不是英文，重新生成")
             except (OSError, ValueError):
                 pass
         logger.info("[1/5] 生成英文脚本（本地化改写）")
@@ -332,19 +347,34 @@ class Pipeline:
                 })
         else:
             payload = {k: script.get(k) for k in ("title", "script", "storyboard", "hashtags")}
+            target_seconds = int(script.get("target_seconds") or self.cfg.get("script", "duration_seconds", 0) or 50)
             prompt = LOCALIZE_PROMPT.format(
-                script_json=json.dumps(payload, ensure_ascii=False)
+                script_json=json.dumps(payload, ensure_ascii=False),
+                chars=script_chars(target_seconds, "en"),
+                seconds=target_seconds,
             )
-            try:
-                # 英文回复通常比中文长，给豆包更充足的生成/取回时间
-                base_wait = float(self.cfg.get("doubao", "script_wait_seconds", 30) or 30)
-                data = self.doubao.generate_script(prompt, wait_seconds=max(60.0, base_wait * 2))
-                en = self._normalize_script(
-                    data, "English version of " + str(script.get("title") or "video"),
-                    0, len(script.get("storyboard", [])),
-                )
-            except Exception as exc:
-                logger.warning(f"[1/5] 豆包英文脚本本地化失败，改用本地回退：{exc}")
+            base_wait = float(self.cfg.get("doubao", "script_wait_seconds", 30) or 30)
+            en = None
+            last_error = ""
+            for attempt in range(1, 3):
+                try:
+                    # 英文回复通常比中文长，给豆包更充足的生成/取回时间
+                    data = self.doubao.generate_script(prompt, wait_seconds=max(60.0, base_wait * 2))
+                    candidate = self._normalize_script(
+                        data, "English version of " + str(script.get("title") or "video"),
+                        0, shots_n,
+                    )
+                    ratio = self._english_ratio(candidate)
+                    if ratio >= 0.7:
+                        en = candidate
+                        break
+                    last_error = f"豆包返回的是中文（英文占比 {ratio:.0%}）"
+                    logger.warning(f"[1/5] 第 {attempt} 次本地化返回中文，重试")
+                except Exception as exc:
+                    last_error = str(exc)
+                    logger.warning(f"[1/5] 第 {attempt} 次本地化失败：{exc}")
+            if en is None:
+                logger.warning(f"[1/5] 豆包英文脚本本地化失败（{last_error}），改用本地回退")
                 self.english_fallback = True
                 en = self._fallback_localize(script)
         for i, shot in enumerate(script.get("storyboard", []), 1):
@@ -492,6 +522,17 @@ class Pipeline:
     def _is_english(text: str) -> bool:
         letters = [c for c in text if c.isalpha()]
         return bool(letters) and sum(ord(c) < 128 for c in letters) / len(letters) > 0.7
+
+    @staticmethod
+    def _english_ratio(data: dict) -> float:
+        """统计脚本+分镜口播里英文字母占比，用于判断本地化是否真的产出了英文。"""
+        parts = [str(data.get("script") or "")]
+        parts += [str(s.get("caption") or "") for s in data.get("storyboard", [])]
+        text = " ".join(parts)
+        letters = [c for c in text if c.isalpha()]
+        if not letters:
+            return 0.0
+        return sum(ord(c) < 128 for c in letters) / len(letters)
 
     def _voice_lines(self, script: dict) -> list[str]:
         """按分镜 caption 逐句配音，一句对应一个画面，不二次切分。"""
@@ -693,7 +734,8 @@ class Pipeline:
         }
         aligned = (
             alignment["shots"] == alignment["assets"] == alignment["voice_segments"]
-            == alignment["subtitle_entries"]
+            # 单行字幕会把一句拆成多条，因此字幕条数 >= 配音段数即可，不要求相等
+            and alignment["subtitle_entries"] >= alignment["voice_segments"]
             and abs(alignment["audio_seconds"] - alignment["video_seconds"]) <= 1.5
             and alignment["in_range"]
         )

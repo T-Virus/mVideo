@@ -164,11 +164,37 @@ def _render_task_panel(
             st.rerun()
 
 
-def _voice_options(mock: bool) -> list[str]:
+# 按播报语言分组的音色推荐：中文视频只用中文音色，英文视频只用英文音色
+ZH_VOICES = ["中文女", "中文男", "粤语女"]
+EN_VOICES = ["English Female", "English Male", "英文女", "英文男"]
+
+
+def _voice_options(mock: bool, lang: str = "zh") -> list[str]:
+    """返回指定语言的音色候选；服务端探测到的额外音色按语言归类。"""
+    base = ZH_VOICES if lang == "zh" else EN_VOICES
+    configured = str(
+        cfg.get("cosyvoice", "speaker_en" if lang == "en" else "speaker", "")
+        or ""
+    ).strip()
+    options = list(base)
+    if configured and configured not in options:
+        options.insert(0, configured)
+    if mock:
+        return options
     try:
-        return CosyVoiceClient(cfg, mock=mock).list_voices()
+        detected = CosyVoiceClient(cfg, mock=False).list_voices()
+        for v in detected:
+            if v and v not in options and _voice_lang(v) == lang:
+                options.append(v)
     except Exception:
-        return [str(cfg.get("cosyvoice", "speaker", "中文女"))]
+        pass
+    return options
+
+
+def _voice_lang(voice: str) -> str:
+    """判断音色名属于中文还是英文语境。"""
+    en_tokens = ("english", "英文")
+    return "en" if any(t in voice.lower() for t in en_tokens) else "zh"
 
 
 def _local_files_from_ui() -> list[str]:
@@ -286,10 +312,10 @@ def page_create() -> None:
     col1.caption(
         f"推荐 {plan['recommended']}s · {plan['logic']} · 自动 {plan['shots']} 个分镜"
     )
-    voices = _voice_options(mock=False)
+    voices = _voice_options(mock=False, lang="zh")
     speaker = col2.selectbox(
         "中文配音音色", voices, key="gen_speaker",
-        help="CosyVoice3 会按所选音色自动切换为自然语言控制模式生成男/女声；"
+        help="中文视频用中文音色：中文女/中文男/粤语女。男声会做降调处理；"
              "换音色后配音缓存自动失效并重新合成",
     )
     bilingual = col2.checkbox(
@@ -298,15 +324,13 @@ def page_create() -> None:
     )
     speaker_en = str(cfg.get("cosyvoice", "speaker_en", "English Female") or "English Female")
     if bilingual:
-        en_voices = voices + [
-            v for v in ("English Female", "English Male", "英文女", "英文男")
-            if v not in voices
-        ]
+        en_voices = _voice_options(mock=False, lang="en")
         if speaker_en not in en_voices:
             en_voices.insert(0, speaker_en)
         speaker_en = col2.selectbox(
             "英文配音音色", en_voices, key="gen_speaker_en",
-            help="选 English Female / English Male 会用英文女声/男声朗读英文脚本",
+            help="英文视频只推荐英文音色，会用英文女声/男声朗读英文脚本；"
+                 "英文字幕与英文配音按同一时间轴同步",
         )
     st.divider()
 

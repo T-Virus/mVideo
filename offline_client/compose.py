@@ -246,6 +246,12 @@ def compose(
     for i, shot in enumerate(shots, 1):
         clips.append(build_clip(shot, i, workdir, cfg))
     silent = concat_clips(clips, workdir / "silent.mp4", workdir)
+    silent_duration = probe_duration(silent)
+    if abs(silent_duration - voice_duration) > 0.5:
+        logger.warning(
+            f"画面时长 {silent_duration:.1f}s 与配音 {voice_duration:.1f}s 偏差 "
+            f"{abs(silent_duration - voice_duration):.1f}s，按配音时长截断"
+        )
     voiced = mux_audio(silent, voice_path, workdir / "voiced.mp4", voice_duration)
 
     burn = bool(cfg.get("video", "burn_subtitle", True))
