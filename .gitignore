@@ -1,0 +1,19 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 虚拟环境
+.venv/
+.venv-cosy/
+venv/
+
+# 运行时产物（由程序自动生成，不入库）
+storage/
+
+# 日志与临时文件
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

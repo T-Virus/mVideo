@@ -19,6 +19,12 @@ image_wait_seconds = 45
 script_wait_seconds = 30
 # 轮询取回复的间隔秒数
 poll_seconds = 5
+# 回车发送无效时改为 true，改用下面的 send 坐标点发送按钮
+use_send_button = false
+# 图片生成后是否点击对话中图片工具条的下载按钮
+click_download = true
+# 下载等待秒数（图片出现在对话里后，点下载再等多久）
+download_wait_seconds = 20
 # 界面坐标；豆包改版后只改这里，不改代码
 [doubao.coords]
 input = [900, 965]
@@ -26,10 +32,25 @@ send = [1416, 985]
 new_chat = [272, 52]
 script_copy = [631, 848]
 script_reply = [980, 500]
+# 对话中生成的图片中心（悬停它才会让下载按钮浮现）
+image_hover = [202, 576]
+# 悬停后出现的圆形下载按钮坐标（用 main.py calibrate-image-download 校准）
+image_download = [773, 887]
+# 旧顶栏下载坐标（一般不用）
 download = [1865, 104]
 close_preview = [1896, 59]
 image_mode = [969, 965]
 video_mode = [1164, 965]
+
+[hot]
+# 热门选题：默认内容方向（页面上可临时改）
+category = "宠物"
+# 检索近 N 天的内容趋势
+lookback_days = 7
+# 一次归纳几条选题
+plan_count = 3
+# 豆包联网检索的等待秒数，慢时可调大
+wait_seconds = 90
 
 [cosyvoice]
 # 本地 CosyVoice WebUI 地址（客户端会自动拉起，无需手动启动）
@@ -42,9 +63,14 @@ auto_start = true
 # 等待模型加载的最长秒数（首次加载 9GB 权重可能较慢）
 startup_timeout = 300
 # 推理模式：预训练音色 / 3s极速复刻 / 跨语种复刻 / 自然语言控制
+# 注意：CosyVoice3 的「3s极速复刻」和「预训练音色」都会忽略音色名、固定用
+# asset/zero_shot_prompt.wav（中文女）的参考音频。程序会在这些模式下按所选音色
+# 自动切到「自然语言控制」并用 instruct 指定男/女声与语言，让音色选择真正生效。
 mode = "3s极速复刻"
-# 预训练音色名（WebUI 下拉框里的值）
+# 中文配音音色：中文女 / 中文男 / 英文女 / 英文男 / 日语男 / 日语女 / 韩语女 / 粤语女
 speaker = "中文女"
+# 英文版配音音色：English Female / English Male / 英文女 / 英文男
+speaker_en = "English Female"
 # 3s 复刻模式用的参考音频与文本
 prompt_wav = ""
 prompt_text = "You are a helpful assistant.<|endofprompt|>希望你以后能够做的比我还好呦。"
@@ -57,18 +83,36 @@ seed = 0
 timeout = 180
 
 [script]
-# 口播目标时长（秒）
-duration_seconds = 45
-# 分镜数量目标
-shot_count = 6
+# 内容类型：talk 纯口播干货 / tutorial 教程步骤 / story 剧情反转 / review 探店测评
+# pet 宠物搞笑 / knowledge 知识科普 / sales 带货种草
+content_type = "talk"
+# 目标时长与分镜数；0 = 按内容类型自动匹配（推荐值 / 每 7 秒一个分镜）
+duration_seconds = 0
+shot_count = 0
 # 脚本风格描述
 style = "轻松有趣的科普短视频，口语化、有画面感"
+# 配音来源：captions（按分镜逐句，每句对应一个画面）/ script（整段口播）
+voice_from = "captions"
 
 [pipeline]
 # 素材来源：doubao（豆包 GUI 生成）/ local（本地素材库）/ auto（优先豆包，失败用本地）
 asset_source = "auto"
+# 是否同时生成中英两份视频（共用素材，各自配音/字幕/成片）
+with_english = true
 # local/auto 模式下扫描的本地素材目录（留空用 storage/assets）
 local_asset_dir = ""
+
+[asset]
+# 手动选择本地素材时的统一化尺寸，0 表示沿用 [video] 的宽高
+width = 0
+height = 0
+# 图片统一化后的 JPEG 质量
+image_quality = 90
+# 视频统一化编码参数
+video_crf = 23
+video_preset = "veryfast"
+# 去除视频原音轨，方便后续配音与字幕录入
+strip_video_audio = true
 
 [video]
 width = 1080

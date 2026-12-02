@@ -26,6 +26,24 @@ from .utils import probe_duration, run_cmd
 _SENT_END = "。！？!?；;…\n"
 _SENT_SOFT = "，,、"
 
+# CosyVoice3（v2_plus）没有 SFT 预训练音色，3s 复刻模式只认参考音频，
+# 音色名（sft_dropdown）会被完全忽略。要让界面选的音色真正生效，需改用
+# 自然语言控制（inference_instruct2），用 instruct 文本描述目标音色。
+VOICE_INSTRUCTS: dict[str, str] = {
+    "中文女": "You are a helpful assistant. 请用自然、清晰、温柔的女声朗读。<|endofprompt|>",
+    "中文男": "You are a helpful assistant. 请用自然、沉稳的成年男声朗读。<|endofprompt|>",
+    "英文女": "You are a helpful assistant. Please speak in a natural, clear female English voice.<|endofprompt|>",
+    "英文男": "You are a helpful assistant. Please speak in a natural, deep male English voice.<|endofprompt|>",
+    "English Female": "You are a helpful assistant. Please speak in a natural, clear female English voice.<|endofprompt|>",
+    "English Male": "You are a helpful assistant. Please speak in a natural, deep male English voice.<|endofprompt|>",
+    "日语男": "You are a helpful assistant. 请用自然的日语男声朗读。<|endofprompt|>",
+    "日语女": "You are a helpful assistant. 请用自然的日语女声朗读。<|endofprompt|>",
+    "韩语女": "You are a helpful assistant. 请用自然的韩语女声朗读。<|endofprompt|>",
+    "粤语女": "You are a helpful assistant. 请用自然的粤语女声朗读。<|endofprompt|>",
+}
+# 这两个模式下 CosyVoice3 会忽略音色名，需要自动切到自然语言控制
+VOICE_IGNORED_MODES = ("3s极速复刻", "预训练音色")
+
 
 @dataclass
 class Segment:
@@ -40,6 +58,7 @@ class TTSResult:
     duration: float
     segments: list[Segment] = field(default_factory=list)
     engine: str = ""
+    speaker: str = ""
 
 
 class TTSError(RuntimeError):
@@ -202,29 +221,85 @@ class CosyVoiceClient:
                     break
         return m
 
+    # ------------------------------------------------ 音色
+    def list_voices(self) -> list[str]:
+        """从 CosyVoice 服务读可用音色；失败时用配置/内置列表兜底。"""
+        static = [
+            "中文女", "中文男", "英文女", "英文男",
+            "日语男", "日语女", "韩语女", "粤语女",
+        ]
+        configured = str(self.cfg.get("cosyvoice", "speaker", "") or "").strip()
+        if self.mock:
+            return ([configured] if configured else static[:2]) + [
+                v for v in static if v != configured
+            ]
+        try:
+            proto = self._detect()
+            if proto == "gradio":
+                r = self.session.get(f"{self.base}/gradio_api/info", timeout=5)
+                if r.status_code == 200:
+                    info = r.json()
+                    names = self._extract_choices(info, "speaker")
+                    if names:
+                        return names
+            elif proto == "openapi":
+                r = self.session.get(f"{self.base}/openapi.json", timeout=5)
+                if r.status_code == 200:
+                    names = self._extract_choices(r.json(), "speaker")
+                    if names:
+                        return names
+        except Exception:
+            pass
+        return ([configured] if configured else [static[0]]) + [
+            v for v in static if v != configured
+        ]
+
+    @staticmethod
+    def _extract_choices(schema: Any, key: str) -> list[str]:
+        found: list[str] = []
+
+        def walk(node: Any) -> None:
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    if str(k).lower() == key.lower() and isinstance(v, dict):
+                        for option in (v.get("enum") or v.get("choices") or []):
+                            if isinstance(option, (str, int, float)):
+                                found.append(str(option))
+                    walk(v)
+            elif isinstance(node, list):
+                for item in node:
+                    walk(item)
+
+        walk(schema)
+        seen: set[str] = set()
+        return [v for v in found if not (v in seen or seen.add(v))]
+
     # ------------------------------------------------ 合成
-    def synthesize_raw(self, text: str) -> bytes:
+    def synthesize_raw(self, text: str, speaker: str = "") -> bytes:
         if self.mock:
             raise TTSError("mock 模式不调用真实 TTS")
         proto = self._detect()
         if proto == "openapi":
-            return self._synthesize_openapi(text)
+            return self._synthesize_openapi(text, speaker)
         if proto == "tts":
-            return self._synthesize_tts(text)
+            return self._synthesize_tts(text, speaker)
         if proto == "gradio":
-            return self._synthesize_gradio(text)
+            return self._synthesize_gradio(text, speaker)
         raise TTSError(
             f"在 {self.base} 上未找到推理接口。请确认已启动 CosyVoice WebUI（端口 7860）"
         )
 
-    def _synthesize_openapi(self, text: str) -> bytes:
+    def _speaker(self, speaker: str) -> str:
+        return str(speaker or self.cfg.get("cosyvoice", "speaker", "中文女") or "中文女")
+
+    def _synthesize_openapi(self, text: str, speaker: str = "") -> bytes:
         pm = self._param_map
         if "text" not in pm:
             raise TTSError("服务端点找不到文本参数，可能不是 CosyVoice 推理接口")
         data: dict[str, Any] = {pm["text"]: text}
         files: dict[str, Any] = {}
         if "speaker" in pm:
-            data[pm["speaker"]] = self.cfg.get("cosyvoice", "speaker", "中文女")
+            data[pm["speaker"]] = self._speaker(speaker)
         if "speed" in pm:
             data[pm["speed"]] = str(self.cfg.get("cosyvoice", "speed", 1.0))
         if "stream" in pm:
@@ -244,10 +319,10 @@ class CosyVoiceClient:
             raise TTSError(f"CosyVoice HTTP {r.status_code}: {r.text[:200]}")
         return self._audio_bytes(r)
 
-    def _synthesize_tts(self, text: str) -> bytes:
+    def _synthesize_tts(self, text: str, speaker: str = "") -> bytes:
         payload = {
             "text": text,
-            "speaker": self.cfg.get("cosyvoice", "speaker", "中文女"),
+            "speaker": self._speaker(speaker),
             "speed": float(self.cfg.get("cosyvoice", "speed", 1.0)),
             "format": "wav",
         }
@@ -259,9 +334,10 @@ class CosyVoiceClient:
             raise TTSError(f"CosyVoice HTTP {r.status_code}: {r.text[:200]}")
         return self._audio_bytes(r)
 
-    def _synthesize_gradio(self, text: str) -> bytes:
+    def _synthesize_gradio(self, text: str, speaker: str = "") -> bytes:
         """纯 HTTP 调 Gradio（兼容 4.x / 5.x），不依赖 gradio_client。"""
-        payload = self._gradio_args(text)
+        payload = self._gradio_args(text, speaker)
+        last_error = "无响应"
         # Gradio 5.x
         try:
             r = self.session.post(
@@ -271,8 +347,15 @@ class CosyVoiceClient:
             )
             if r.status_code == 200 and "event_id" in r.text:
                 event_id = r.json()["event_id"]
-                return self._gradio_fetch(event_id)
+                try:
+                    return self._gradio_fetch(event_id)
+                except TTSError:
+                    raise
+            last_error = f"HTTP {r.status_code}：{r.text[:200]}"
+        except TTSError:
+            raise
         except Exception as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
             logger.debug(f"Gradio 5 调用失败：{exc}")
         # Gradio 4.x：/run/predict，需要 fn_index
         try:
@@ -291,43 +374,92 @@ class CosyVoiceClient:
                 timeout=self.timeout,
             )
             if r.status_code == 200:
-                return self._gradio_parse(r.json())
+                audio = self._gradio_parse(r.json())
+                if audio:
+                    return audio
+                last_error = "Gradio 4 响应里没有音频数据"
+            else:
+                last_error = f"HTTP {r.status_code}：{r.text[:200]}"
         except Exception as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
             logger.debug(f"Gradio 4 调用失败：{exc}")
-        raise TTSError("Gradio 接口调用失败，请确认 CosyVoice WebUI 正常显示并能手动生成音频")
+        raise TTSError(
+            f"Gradio 接口调用失败（{last_error}）。"
+            f"请确认 {self.base} 的 CosyVoice WebUI 已启动且模型加载完成；"
+            "详细日志见 storage/cache/cosyvoice.log"
+        )
 
-    def _gradio_args(self, text: str) -> list[Any]:
+    def _effective_voice(self, speaker: str = "") -> tuple[str, str]:
+        """返回该音色实际生效的 (模式, 指令)。
+
+        CosyVoice3 的 3s 复刻/预训练音色模式都会忽略音色名、固定用同一个参考音频，
+        因此选中具体音色时自动切到自然语言控制，用 instruct 指定男/女声与语言。
+        用户显式配置了 instruct_text 时优先尊重用户设置。
+        """
+        raw_mode = str(self.cfg.get("cosyvoice", "mode", "预训练音色") or "预训练音色")
+        instruct = str(self.cfg.get("cosyvoice", "instruct_text", "") or "").strip()
+        wanted = self._speaker(speaker)
+        if not instruct and raw_mode in VOICE_IGNORED_MODES and wanted in VOICE_INSTRUCTS:
+            return "自然语言控制", VOICE_INSTRUCTS[wanted]
+        return raw_mode, instruct
+
+    def voice_signature(self, speaker: str = "") -> str:
+        """实际合成配置的指纹；写入配音缓存，配置变化时强制重合成。"""
+        if self.mock:
+            return "mock"
+        mode, instruct = self._effective_voice(speaker)
+        return f"{mode}|{instruct}"
+
+    def _gradio_args(self, text: str, speaker: str = "") -> list[Any]:
         """按 webui.py 的 generate_audio 参数顺序构造 10 个入参。"""
-        mode = self.cfg.get("cosyvoice", "mode", "预训练音色")
+        mode, instruct = self._effective_voice(speaker)
         return [
             text,
             mode,
-            self.cfg.get("cosyvoice", "speaker", "中文女"),
+            self._speaker(speaker),
             self.cfg.get("cosyvoice", "prompt_text", "") or "",
             None,  # prompt_wav_upload（用本地路径时整合包可扩）
             None,  # prompt_wav_record
-            self.cfg.get("cosyvoice", "instruct_text", "") or "",
+            instruct,
             int(self.cfg.get("cosyvoice", "seed", 0) or 0),
             False,  # stream=False，拿完整文件
             float(self.cfg.get("cosyvoice", "speed", 1.0)),
         ]
 
     def _gradio_fetch(self, event_id: str) -> bytes:
-        """读 Gradio 5 的 SSE 流，取最终 data 里的音频。"""
+        """读 Gradio 5 的 SSE 流，取最终 data 里的音频；error 事件直接暴露服务端错误。"""
         url = f"{self.base}/gradio_api/call/generate_audio/{event_id}"
+        current_event = ""
+        error_detail = ""
         with self.session.get(url, stream=True, timeout=self.timeout) as r:
             for line in r.iter_lines(decode_unicode=True):
-                if not line or not line.startswith("data:"):
+                if not line:
+                    continue
+                if line.startswith("event:"):
+                    current_event = line[6:].strip()
+                    continue
+                if not line.startswith("data:"):
                     continue
                 raw = line[5:].strip()
                 try:
                     payload = json.loads(raw)
                 except ValueError:
                     continue
+                if current_event == "error":
+                    if payload:
+                        error_detail = str(payload)[:500]
+                    continue
                 audio = self._gradio_parse(payload)
                 if audio:
                     return audio
-        raise TTSError("Gradio 流结束但未拿到音频")
+        if current_event == "error":
+            tail = f"：{error_detail}" if error_detail and error_detail != "null" else ""
+            raise TTSError(
+                "CosyVoice 服务端推理失败（Gradio event: error）" + tail
+                + "。请查看日志 storage/cache/cosyvoice.log 获取真实错误；"
+                + "若使用 CosyVoice3，建议把 [cosyvoice].mode 设为 3s极速复刻。"
+            )
+        raise TTSError("Gradio 流结束但未拿到音频（未收到 error 事件，请查看 CosyVoice 日志）")
 
     @staticmethod
     def _gradio_parse(data: Any) -> bytes | None:
@@ -384,13 +516,25 @@ class CosyVoiceClient:
         raise TTSError(f"响应里没有音频数据：{str(data)[:200]}")
 
     # ------------------------------------------------ 对外主接口
-    def synthesize(self, text: str, output: Path, *, mock: bool | None = None) -> TTSResult:
-        """逐句合成并拼接，返回真实时长与每句时间轴。"""
+    def synthesize(
+        self, text: str, output: Path, *, mock: bool | None = None,
+        sentences: list[str] | None = None, speaker: str = "",
+        progress: Any | None = None,
+    ) -> TTSResult:
+        """逐句合成并拼接，返回真实时长与每句时间轴。
+
+        sentences 由分镜 caption 直接传入时，不再二次切分，保证一句对应一个画面。
+        progress(i, n, msg) 在每句开始前调用，供上层检查停止/取消信号。
+        """
         use_mock = self.mock if mock is None else mock
         output.parent.mkdir(parents=True, exist_ok=True)
-        sentences = split_sentences(text)
-        if not sentences:
+        lines = list(sentences or []) if sentences else split_sentences(text)
+        if not lines:
             raise TTSError("配音文本为空")
+
+        def report(i: int, n: int, msg: str) -> None:
+            if progress:
+                progress(i, n, msg)
 
         tmpdir = output.parent / f".{output.stem}_parts"
         tmpdir.mkdir(exist_ok=True)
@@ -398,7 +542,8 @@ class CosyVoiceClient:
         try:
             if use_mock:
                 # mock：每句按字数估算时长，生成静音 wav，用于验证全链路
-                for i, s in enumerate(sentences):
+                for i, s in enumerate(lines, 1):
+                    report(i, len(lines), f"合成第 {i}/{len(lines)} 句")
                     dur = max(1.5, len(s) * 0.22)
                     p = tmpdir / f"seg_{i:03d}.wav"
                     run_cmd([
@@ -409,8 +554,9 @@ class CosyVoiceClient:
                     wavs.append(p)
                 engine = "mock"
             else:
-                for i, s in enumerate(sentences):
-                    raw = self.synthesize_raw(s)
+                for i, s in enumerate(lines, 1):
+                    report(i, len(lines), f"合成第 {i}/{len(lines)} 句")
+                    raw = self.synthesize_raw(s, speaker=speaker)
                     src = tmpdir / f"raw_{i:03d}.bin"
                     src.write_bytes(raw)
                     wav = tmpdir / f"seg_{i:03d}.wav"
@@ -420,7 +566,10 @@ class CosyVoiceClient:
                     ])
                     wavs.append(wav)
                 engine = self._protocol or "cosyvoice"
-            return self._assemble(wavs, sentences, output, engine)
+            return self._assemble(
+                wavs, lines, output, engine,
+                speaker=self._speaker(speaker) if not use_mock else "mock",
+            )
         finally:
             for p in tmpdir.glob("*"):
                 p.unlink(missing_ok=True)
@@ -429,7 +578,10 @@ class CosyVoiceClient:
             except OSError:
                 pass
 
-    def _assemble(self, wavs: list[Path], sentences: list[str], output: Path, engine: str) -> TTSResult:
+    def _assemble(
+        self, wavs: list[Path], sentences: list[str], output: Path,
+        engine: str, speaker: str = "",
+    ) -> TTSResult:
         list_file = output.parent / f".{output.stem}_concat.txt"
         list_file.write_text(
             "\n".join(f"file '{str(p.resolve()).replace(chr(92), '/')}'" for p in wavs),
@@ -449,4 +601,7 @@ class CosyVoiceClient:
             segments.append(Segment(text=text, start=cursor, end=cursor + dur))
             cursor += dur
         logger.info(f"配音完成：{output.name}，{cursor:.1f}s，{len(segments)} 句，引擎 {engine}")
-        return TTSResult(audio_path=output, duration=cursor, segments=segments, engine=engine)
+        return TTSResult(
+            audio_path=output, duration=cursor, segments=segments,
+            engine=engine, speaker=speaker,
+        )

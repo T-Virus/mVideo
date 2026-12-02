@@ -204,28 +204,34 @@ def text_to_caption_lines(text: str, max_width: int = MAX_CJK_PER_LINE) -> list[
     return result
 
 
-def build_srt(segments, output: Path, max_width: int = MAX_CJK_PER_LINE) -> Path:
+def build_srt(segments, output: Path, max_width: int = MAX_CJK_PER_LINE,
+              total_duration: float = 0.0) -> Path:
+    """一条字幕对应一个音频段（也就是一个分镜），时间轴严格贴音频，不超总时长。"""
+    limit = float(total_duration or 0.0)
     entries: list[tuple[float, float, str]] = []
     for seg in segments:
-        caps = text_to_caption_lines(seg.text, max_width)
-        if not caps:
+        text = str(seg.text or "").strip()
+        if not text:
             continue
-        if len(caps) == 1:
-            entries.append((seg.start, seg.end, caps[0]))
+        caps = text_to_caption_lines(text, max_width)
+        caption = "\n".join(caps) if caps else text
+        start = max(0.0, float(seg.start))
+        end = max(start + 0.2, float(seg.end))
+        if limit > 0:
+            end = min(end, limit)
+        if end <= start:
             continue
-        weights = [max(1.0, _display_len(c.replace("\n", ""))) for c in caps]
-        span = max(0.6, seg.end - seg.start)
-        cursor = seg.start
-        for cap, w in zip(caps, weights):
-            d = span * w / sum(weights)
-            entries.append((cursor, min(seg.end, cursor + d), cap))
-            cursor += d
+        entries.append((start, end, caption))
 
     fixed: list[tuple[float, float, str]] = []
     prev_end = 0.0
     for s, e, t in entries:
         s = max(s, prev_end)
-        e = max(e, s + 0.4)
+        e = max(e, s + 0.2)
+        if limit > 0:
+            e = min(e, limit)
+        if e <= s:
+            continue
         fixed.append((s, e, t))
         prev_end = e
 

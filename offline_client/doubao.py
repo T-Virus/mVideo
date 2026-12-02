@@ -20,6 +20,7 @@ from typing import Any, Callable
 from loguru import logger
 
 from .config import Config
+from .task import TaskCancelled, TaskStopped
 from .utils import slug
 
 BASE_W, BASE_H = 1920, 1080
@@ -41,8 +42,14 @@ BUSINESS_KEYS = {
 }
 
 
-def extract_json(text: str) -> dict[str, Any]:
-    """从整页剪贴板文本中挑最像业务结果的 JSON 对象。"""
+def extract_json(
+    text: str, validator: Callable[[dict[str, Any]], bool] | None = None
+) -> dict[str, Any]:
+    """从整页剪贴板文本中挑最像业务结果的 JSON 对象。
+
+    validator 用于优先选出符合当前任务结构的对象（脚本 / 选题等），
+    避免把 prompt 里的 JSON 模板误当成回复。
+    """
     if not text or not text.strip():
         raise ValueError("豆包回复为空")
     decoder = json.JSONDecoder()
@@ -64,8 +71,9 @@ def extract_json(text: str) -> dict[str, Any]:
     if not candidates:
         raise ValueError("回复中未找到有效 JSON 对象")
 
-    def score(obj: dict[str, Any]) -> tuple[int, int, int]:
+    def score(obj: dict[str, Any]) -> tuple[int, int, int, int]:
         return (
+            int(bool(validator and validator(obj))),
             len(set(obj) & BUSINESS_KEYS),
             len(obj),
             len(json.dumps(obj, ensure_ascii=False)),
@@ -74,10 +82,39 @@ def extract_json(text: str) -> dict[str, Any]:
     return max(candidates, key=score)
 
 
+TEMPLATE_MARKERS = (
+    "完整口播文案", "具体画面内容", "视频标题", "标签1", "标签2",
+    "特写/中景/全景", "2-4 个英文检索词", "该镜头对应的口播短句",
+    "视觉化、可拍摄", "口语化、有节奏感", "严格输出 JSON",
+    "storyboard 必须包含", "只输出 JSON", "不要 markdown",
+    "约 {chars} 字", "约 180 字", "请生成一张图片",
+)
+
+
+def has_template_markers(text: str) -> bool:
+    """判断文本是否只是提示词里的占位说明，而非真实创作内容。"""
+    return any(marker in str(text) for marker in TEMPLATE_MARKERS)
+
+
 def looks_like_result(data: dict[str, Any]) -> bool:
-    if str(data.get("script") or data.get("content") or data.get("voiceover") or "").strip():
-        return True
-    return isinstance(data.get("storyboard"), list) and bool(data["storyboard"])
+    """必须是针对主题的真实脚本，不能是 prompt 里的 JSON 模板。"""
+    content = str(
+        data.get("script") or data.get("content")
+        or data.get("voiceover") or data.get("text") or ""
+    ).strip()
+    if not content or has_template_markers(content):
+        return False
+    storyboard = data.get("storyboard")
+    if isinstance(storyboard, list) and storyboard:
+        for item in storyboard:
+            if not isinstance(item, dict):
+                continue
+            if any(
+                has_template_markers(str(item.get(k) or ""))
+                for k in ("shot", "description", "asset_keyword", "caption")
+            ):
+                return False
+    return True
 
 
 class DoubaoDesktop:
@@ -89,6 +126,9 @@ class DoubaoDesktop:
         self.image_wait = float(config.get("doubao", "image_wait_seconds", 45) or 45)
         self.script_wait = float(config.get("doubao", "script_wait_seconds", 30) or 30)
         self.poll = float(config.get("doubao", "poll_seconds", 5) or 5)
+        self.click_download = bool(config.get("doubao", "click_download", True))
+        self.download_wait = float(config.get("doubao", "download_wait_seconds", 20) or 20)
+        self._window_center: tuple[int, int] | None = None
         self._pg: Any = None
         self._pc: Any = None
 
@@ -123,20 +163,65 @@ class DoubaoDesktop:
         return Path(found) if found else None
 
     @staticmethod
-    def find_windows() -> list[int]:
+    def process_path(hwnd: int) -> str:
+        """取窗口所属进程的可执行文件路径，用于区分客户端和同名网页窗口。"""
+        u, k = ctypes.windll.user32, ctypes.windll.kernel32
+        pid = wintypes.DWORD()
+        u.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+        if not pid.value:
+            return ""
+        handle = k.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ""
+        try:
+            size = wintypes.DWORD(4096)
+            buf = ctypes.create_unicode_buffer(size.value)
+            if k.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                return buf.value
+        except Exception:
+            pass
+        finally:
+            k.CloseHandle(handle)
+        return ""
+
+    @classmethod
+    def find_windows(cls, config: Config | None = None) -> list[int]:
+        """找豆包客户端主窗口。
+
+        只认标题里含豆包/Doubao 且进程确实是 Doubao.exe 的窗口；
+        浏览器里开着豆包网页、标题带“豆包”的情况不会再被误选。
+        """
         user32 = ctypes.windll.user32
         cb_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
         handles: list[int] = []
+        exe = cls.find_executable(config) if config is not None else None
+        expected = Path(exe).resolve().as_posix().lower() if exe else ""
 
         def collect(hwnd: int, _: Any) -> bool:
             length = user32.GetWindowTextLengthW(hwnd)
             if length:
                 buf = ctypes.create_unicode_buffer(length + 1)
                 user32.GetWindowTextW(hwnd, buf, length + 1)
-                if "豆包" in buf.value or "Doubao" in buf.value:
+                title = buf.value.lower()
+                if "豆包" in title or "doubao" in title:
+                    path = cls.process_path(hwnd)
+                    low = Path(path).as_posix().lower() if path else ""
+                    if expected:
+                        # 安装路径可能和探测路径不同，按进程名匹配即可
+                        if Path(low).name != Path(expected).name:
+                            return True
+                    elif low and Path(low).name in {
+                        "chrome.exe", "msedge.exe", "firefox.exe",
+                        "iexplore.exe", "brave.exe", "opera.exe",
+                    }:
+                        # 没配 exe 时至少排除浏览器里开着豆包网页的情况
+                        return True
+                    if not user32.IsWindowVisible(hwnd):
+                        return True
                     rect = wintypes.RECT()
                     user32.GetWindowRect(hwnd, ctypes.byref(rect))
-                    if rect.right - rect.left > 300:
+                    # 最小化时 GetWindowRect 返回的是图标化矩形（约 160x28），不能按宽度过滤
+                    if user32.IsIconic(hwnd) or rect.right - rect.left > 300:
                         handles.append(hwnd)
             return True
 
@@ -162,19 +247,24 @@ class DoubaoDesktop:
 
     def require_ready(self) -> None:
         self._deps()
-        if not self.find_windows():
+        if not self.find_windows(self.cfg):
             raise DoubaoUnavailable(
                 "未检测到豆包窗口。请先启动并登录豆包桌面版，再重试。"
             )
 
     def activate(self) -> None:
         """激活豆包窗口（多重回退，绕过 Windows 前台锁定）。"""
-        handles = self.find_windows()
+        handles = self.find_windows(self.cfg)
         if not handles:
             raise DoubaoUnavailable("豆包窗口不存在，请先启动客户端。")
         hwnd = handles[0]
+        logger.info(
+            f"豆包窗口：{self.window_title(hwnd) or '(无标题)'} "
+            f"[{Path(self.process_path(hwnd)).name or '进程未知'}]"
+        )
         u = ctypes.windll.user32
         k = ctypes.windll.kernel32
+        self._window_center = self._center_of(hwnd)
         try:
             u.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
             flags = 0x0001 | 0x0002 | 0x0040
@@ -212,7 +302,8 @@ class DoubaoDesktop:
             except Exception:
                 time.sleep(0.3)
         # 前台句柄为 0 时是非交互会话，后续真实鼠标点击仍会激活，不误报。
-        if u.GetForegroundWindow() not in (0, hwnd):
+        # 多窗口时只选中了另一个豆包窗口也算成功，避免误报错。
+        if u.GetForegroundWindow() not in (0, *handles):
             raise DoubaoUnavailable("豆包窗口无法获得焦点，请手动点开后重试。")
         self._pg.press("esc")
         time.sleep(0.3)
@@ -256,6 +347,27 @@ class DoubaoDesktop:
             w, h = BASE_W, BASE_H
         return int(round(x * w / BASE_W)), int(round(y * h / BASE_H))
 
+    @staticmethod
+    def _center_of(hwnd: int) -> tuple[int, int] | None:
+        """按窗口真实位置算中心，不依赖用户校准。"""
+        try:
+            rect = wintypes.RECT()
+            if ctypes.windll.user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
+                return (int((rect.left + rect.right) / 2), int((rect.top + rect.bottom) / 2))
+        except Exception:
+            pass
+        return None
+
+    def _move(self, name: str) -> None:
+        self._pg.moveTo(*self._point(name), duration=0.3)
+
+    def _move_window_center(self) -> None:
+        """先把鼠标移到窗口中心，让豆包真正接管鼠标，再处理图片。"""
+        point = self._window_center
+        if point:
+            self._pg.moveTo(*point, duration=0.3)
+            time.sleep(0.3)
+
     def _click(self, name: str) -> None:
         self._pg.click(*self._point(name))
         time.sleep(0.35)
@@ -275,7 +387,17 @@ class DoubaoDesktop:
         self._pg.hotkey("ctrl", "v")
         time.sleep(0.7)
 
-    def _grab_reply(self, sentinel: str) -> dict[str, Any] | None:
+    def _submit(self) -> None:
+        """默认回车发送；某些输入法/豆包版本回车不发送时改配置点发送按钮。"""
+        if bool(self.cfg.get("doubao", "use_send_button", False)):
+            self._click("send")
+        else:
+            self._pg.press("enter")
+            time.sleep(0.35)
+
+    def _grab_reply(
+        self, sentinel: str, validator: Callable[[dict[str, Any]], bool] | None = None
+    ) -> dict[str, Any] | None:
         """先点复制图标，失败则点正文 Ctrl+A/Ctrl+C。"""
         for mode in ("copy", "select"):
             try:
@@ -296,38 +418,64 @@ class DoubaoDesktop:
                     time.sleep(0.4)
                 raw = self._pc.paste()
                 if raw.strip() and raw.strip() != sentinel:
-                    data = extract_json(raw)
-                    if looks_like_result(data):
+                    data = extract_json(raw, validator=validator)
+                    if validator is None or validator(data):
                         return data
             except Exception:
                 continue
         return None
 
-    # ---------- 主接口：脚本 ----------
-    def generate_script(self, prompt: str) -> dict[str, Any]:
-        """向豆包发送 prompt 并取回脚本 JSON。失败抛错，不回退任何在线 API。"""
+    # ---------- 主接口：脚本 / 任意结构化回复 ----------
+    def ask_json(
+        self,
+        prompt: str,
+        *,
+        validator: Callable[[dict[str, Any]], bool] | None = None,
+        wait_seconds: float | None = None,
+        label: str = "回复",
+        attempts: int = 2,
+        controller: Any | None = None,
+    ) -> dict[str, Any]:
+        """向豆包发送 prompt，轮询取回符合 validator 的 JSON。失败抛错，不回退在线 API。"""
         if self.mock:
             raise DoubaoUnavailable("mock 模式下不调用豆包 GUI")
         self.require_ready()
-        with self.session("脚本已取回"):
+        wait = float(wait_seconds or self.script_wait)
+        check = validator or (lambda _data: True)
+        with self.session(f"{label}已取回"):
             self.activate()
             last_error: Exception | None = None
-            for attempt in range(1, 3):
+            for attempt in range(1, max(1, attempts) + 1):
                 try:
+                    if controller:
+                        controller.probe()
                     self._new_chat()
                     self._input(prompt)
-                    self._pg.press("enter")
-                    deadline = time.time() + self.script_wait
+                    self._submit()
+                    deadline = time.time() + wait
                     while time.time() < deadline:
-                        time.sleep(self.poll)
-                        data = self._grab_reply(f"__sentinel_{attempt}_{int(time.time())}__")
+                        time.sleep(max(0.5, min(self.poll, deadline - time.time())))
+                        if controller:
+                            controller.probe()
+                        data = self._grab_reply(
+                            f"__sentinel_{attempt}_{int(time.time())}__", validator=check
+                        )
                         if data:
                             return data
-                    last_error = DoubaoError(f"第 {attempt} 次未在 {self.script_wait:.0f}s 内取到脚本")
+                    last_error = DoubaoError(f"第 {attempt} 次未在 {wait:.0f}s 内取到{label}")
+                except (TaskCancelled, TaskStopped):
+                    raise
                 except Exception as exc:
                     last_error = exc
-                    logger.warning(f"豆包取脚本失败（第 {attempt} 次）：{exc}")
-            raise DoubaoError(f"取脚本失败：{last_error}")
+                    logger.warning(f"豆包获取{label}失败（第 {attempt} 次）：{exc}")
+            raise DoubaoError(f"获取{label}失败：{last_error}")
+
+    def generate_script(self, prompt: str, wait_seconds: float | None = None) -> dict[str, Any]:
+        """向豆包发送 prompt 并取回脚本 JSON。"""
+        return self.ask_json(
+            prompt, validator=looks_like_result,
+            wait_seconds=wait_seconds or self.script_wait, label="脚本",
+        )
 
     # ---------- 主接口：素材 ----------
     def generate_image(self, prompt: str, category: str = "general") -> dict[str, Any]:
@@ -339,28 +487,132 @@ class DoubaoDesktop:
             self.activate()
             self._new_chat()
             self._input(f"请生成一张图片：{prompt}")
-            before = {str(p) for p in self.download_root.iterdir() if p.is_file()}
-            self._pg.press("enter")
-            time.sleep(self.image_wait)
-            downloaded = self._wait_download(before, IMAGE_EXTS, 40)
-            if not downloaded:
-                raise DoubaoError(
-                    f"未在 {self.download_root} 检测到新图片。"
-                    "请确认生成已完成、下载坐标正确（[doubao.coords].download）。"
-                )
+            before = self._image_baseline(IMAGE_EXTS)
+            self._submit()
+            downloaded = self._fetch_generated_image(before)
             return self._import(downloaded, category)
 
-    def _wait_download(self, before: set[str], exts: set[str], timeout: int) -> Path | None:
+    def _download_files(self, exts: set[str]) -> list[Path]:
+        """递归扫描下载目录，豆包可能建子目录。"""
+        found: list[Path] = []
+        if not self.download_root.is_dir():
+            return found
+        for p in self.download_root.rglob("*"):
+            try:
+                if p.is_file() and p.suffix.lower() in exts:
+                    found.append(p)
+            except OSError:
+                continue
+        return found
+
+    def _wait_download(
+        self, before: dict[str, float], exts: set[str], timeout: float,
+        progress: Callable[[str], None] | None = None,
+    ) -> Path | None:
+        """等新增或内容被覆盖的图片；等一半时间后提示手动点下载。"""
         deadline = time.time() + timeout
+        prompt_at = time.time() + max(2.0, timeout / 2)
+        prompted = False
         while time.time() < deadline:
             found = [
-                p for p in self.download_root.iterdir()
-                if p.is_file() and p.suffix.lower() in exts and str(p) not in before
+                p for p in self._download_files(exts)
+                if p.stat().st_mtime > before.get(str(p), 0) + 0.5
             ]
             if found:
                 return max(found, key=lambda p: p.stat().st_mtime)
+            if not prompted and progress and time.time() >= prompt_at:
+                progress(
+                    "未在下载目录发现新图片。请点一下豆包里图片下方的圆形下载按钮；"
+                    "若一直点不中，运行 main.py calibrate-image-download 校准坐标。"
+                )
+                prompted = True
             time.sleep(1)
         return None
+
+    def _image_baseline(self, exts: set[str]) -> dict[str, float]:
+        return {str(p): p.stat().st_mtime for p in self._download_files(exts)}
+
+    def _save_diagnostic_screenshot(self, index: int, attempt: int) -> None:
+        """下载失败时留一张现场截图，方便核对悬浮按钮位置。"""
+        try:
+            from PIL import ImageGrab
+
+            shot = ImageGrab.grab()
+            path = self.cfg.path_for("cache", f"download_fail_{index}_{attempt}.png")
+            shot.save(path)
+            logger.warning(f"下载失败现场截图已保存：{path}")
+        except Exception as exc:
+            logger.debug(f"诊断截图保存失败（不影响主流程）：{exc}")
+
+    def _click_download_button(self) -> None:
+        """悬停图片让下载按钮浮现，再平滑移到按钮并原地点击。
+
+        豆包的下载按钮是 hover 浮现的，瞬间跳转会让按钮在点击前就消失
+        （表现为“一闪而过”）。所以必须平滑移动、保留 hover 链，且最后原地点击。
+        """
+        pg, _pc = self._deps()
+        hx, hy = self._point("image_hover")
+        dx, dy = self._point("image_download")
+
+        self._move_window_center()
+        time.sleep(0.2)
+        pg.moveTo(hx, hy, duration=0.4)
+        time.sleep(1.0)  # 足够按钮浮现
+        pg.moveTo(dx, dy, duration=0.6)  # 平滑过渡，保持 hover 链
+        time.sleep(0.5)  # 等按钮高亮稳定
+        pg.click()  # 原地点击，不再带坐标二次跳转
+        time.sleep(0.6)
+
+    def _fetch_generated_image(
+        self, before: dict[str, float],
+        progress: Callable[[int, int, str], None] | None = None,
+        index: int = 1, total: int = 1,
+    ) -> Path:
+        """等图片生成 → 悬停浮现下载按钮并点击 → 等新文件落盘。"""
+        caveat = "（请核对 [doubao.coords].image_hover / image_download 坐标）"
+
+        def hint(msg: str) -> None:
+            if progress:
+                progress(index, total, msg)
+            logger.warning(msg)
+
+        deadline = time.time() + self.image_wait
+        while time.time() < deadline:
+            early = self._wait_download(before, IMAGE_EXTS, 1.5)
+            if early:
+                return early
+
+        downloaded = None
+        if self.click_download:
+            for attempt in range(1, 4):
+                self._click_download_button()
+                downloaded = self._wait_download(
+                    before, IMAGE_EXTS, max(4.0, self.download_wait / 3),
+                    hint if attempt == 1 else None,
+                )
+                if downloaded:
+                    break
+                self._save_diagnostic_screenshot(index, attempt)
+                logger.warning(
+                    f"下载按钮第 {attempt} 次未生效，重试（重新悬停图片让按钮浮现）..."
+                )
+
+        if not downloaded:
+            hint(
+                "自动下载未成功。请在豆包里把鼠标悬停到图片上，点浮现的圆形下载按钮"
+                "（或右键另存为到本地下载目录），程序会继续检测……"
+            )
+            downloaded = self._wait_download(
+                before, IMAGE_EXTS, max(15.0, self.download_wait),
+            )
+        if not downloaded:
+            raise DoubaoError(
+                f"第 {index} 个分镜未检测到下载图片{caveat}。"
+                "请运行 `python main.py calibrate-image-download` 重新校准"
+                "『图片中心』和『圆形下载按钮』两个位置（注意只悬停、不要点开预览大图），"
+                "并查看 storage/cache/download_fail_*.png 诊断截图，重启界面后重试。"
+            )
+        return downloaded
 
     def _import(self, src: Path, category: str) -> dict[str, Any]:
         """复制到素材库，同名不覆盖。"""
@@ -405,14 +657,13 @@ class DoubaoDesktop:
                 if progress:
                     progress(i, len(shots), f"生成第 {i}/{len(shots)} 张：{desc[:20]}")
                 try:
-                    before = {str(p) for p in self.download_root.iterdir() if p.is_file()}
                     self._new_chat()
                     self._input(f"请生成一张图片：{prompt}")
-                    self._pg.press("enter")
-                    time.sleep(self.image_wait)
-                    downloaded = self._wait_download(before, IMAGE_EXTS, 40)
-                    if not downloaded:
-                        raise DoubaoError(f"第 {i} 个分镜未检测到下载图片")
+                    before = self._image_baseline(IMAGE_EXTS)
+                    self._submit()
+                    downloaded = self._fetch_generated_image(
+                        before, progress, i, len(shots)
+                    )
                     asset = self._import(downloaded, "storyboard")
                     asset["scene"] = shot.get("scene", i)
                     results.append(asset)

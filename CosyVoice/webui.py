@@ -49,6 +49,8 @@ def change_instruction(mode_checkbox_group):
 
 def generate_audio(tts_text, mode_checkbox_group, sft_dropdown, prompt_text, prompt_wav_upload, prompt_wav_record, instruct_text,
                    seed, stream, speed):
+    # CosyVoice2/3 没有 SFT 音色，也不支持 inference_instruct，需改用 zero_shot / instruct2
+    is_v2_plus = cosyvoice.__class__.__name__ in ('CosyVoice2', 'CosyVoice3')
     if prompt_wav_upload is not None:
         prompt_wav = prompt_wav_upload
     elif prompt_wav_record is not None:
@@ -63,7 +65,8 @@ def generate_audio(tts_text, mode_checkbox_group, sft_dropdown, prompt_text, pro
         if prompt_text == '':
             prompt_text = 'You are a helpful assistant.<|endofprompt|>希望你以后能够做的比我还好呦。'
     # if instruct mode, please make sure that model is iic/CosyVoice-300M-Instruct and not cross_lingual mode
-    if mode_checkbox_group in ['自然语言控制']:
+    # CosyVoice2/3 使用 instruct2，允许 instruct 为空（由推理分支补默认值）
+    if mode_checkbox_group in ['自然语言控制'] and not is_v2_plus:
         if instruct_text == '':
             gr.Warning('您正在使用自然语言控制模式, 请输入instruct文本')
             yield (cosyvoice.sample_rate, default_data)
@@ -85,8 +88,8 @@ def generate_audio(tts_text, mode_checkbox_group, sft_dropdown, prompt_text, pro
         if torchaudio.info(prompt_wav).sample_rate < prompt_sr:
             gr.Warning('prompt音频采样率{}低于{}'.format(torchaudio.info(prompt_wav).sample_rate, prompt_sr))
             yield (cosyvoice.sample_rate, default_data)
-    # sft mode only use sft_dropdown
-    if mode_checkbox_group in ['预训练音色']:
+    # sft mode only use sft_dropdown（CosyVoice2/3 无 SFT 音色，会降级到 zero_shot）
+    if mode_checkbox_group in ['预训练音色'] and not is_v2_plus:
         if instruct_text != '' or prompt_wav is not None or prompt_text != '':
             gr.Info('您正在使用预训练音色模式，prompt文本/prompt音频/instruct文本会被忽略！')
         if sft_dropdown == '':
@@ -101,10 +104,20 @@ def generate_audio(tts_text, mode_checkbox_group, sft_dropdown, prompt_text, pro
             gr.Info('您正在使用3s极速复刻模式，预训练音色/instruct文本会被忽略！')
 
     if mode_checkbox_group == '预训练音色':
-        logging.info('get sft inference request')
-        set_all_random_seed(seed)
-        for i in cosyvoice.inference_sft(tts_text, sft_dropdown, stream=stream, speed=speed):
-            yield (cosyvoice.sample_rate, i['tts_speech'].numpy().flatten())
+        if is_v2_plus:
+            # CosyVoice2/3 没有 SFT 音色，降级为 zero_shot + 项目自带参考音频
+            default_prompt_wav = os.path.join(ROOT_DIR, 'asset', 'zero_shot_prompt.wav')
+            wav = prompt_wav if prompt_wav is not None else (default_prompt_wav if os.path.exists(default_prompt_wav) else None)
+            ptext = prompt_text or 'You are a helpful assistant.<|endofprompt|>希望你以后能够做的比我还好呦。'
+            logging.info('get zero_shot inference request (fallback for sft on CosyVoice2/3)')
+            set_all_random_seed(seed)
+            for i in cosyvoice.inference_zero_shot(tts_text, ptext, wav, stream=stream, speed=speed):
+                yield (cosyvoice.sample_rate, i['tts_speech'].numpy().flatten())
+        else:
+            logging.info('get sft inference request')
+            set_all_random_seed(seed)
+            for i in cosyvoice.inference_sft(tts_text, sft_dropdown, stream=stream, speed=speed):
+                yield (cosyvoice.sample_rate, i['tts_speech'].numpy().flatten())
     elif mode_checkbox_group == '3s极速复刻':
         logging.info('get zero_shot inference request')
         set_all_random_seed(seed)
@@ -114,6 +127,12 @@ def generate_audio(tts_text, mode_checkbox_group, sft_dropdown, prompt_text, pro
         logging.info('get cross_lingual inference request')
         set_all_random_seed(seed)
         for i in cosyvoice.inference_cross_lingual(tts_text, prompt_wav, stream=stream, speed=speed):
+            yield (cosyvoice.sample_rate, i['tts_speech'].numpy().flatten())
+    elif is_v2_plus:
+        logging.info('get instruct2 inference request')
+        set_all_random_seed(seed)
+        instruct = instruct_text or 'You are a helpful assistant. 请用自然女声朗读。<|endofprompt|>'
+        for i in cosyvoice.inference_instruct2(tts_text, instruct, prompt_wav, stream=stream, speed=speed):
             yield (cosyvoice.sample_rate, i['tts_speech'].numpy().flatten())
     else:
         logging.info('get instruct inference request')
@@ -134,7 +153,8 @@ def main():
         with gr.Row():
             mode_checkbox_group = gr.Radio(choices=inference_mode_list, label='选择推理模式', value=inference_mode_list[0])
             instruction_text = gr.Text(label="操作步骤", value=instruct_dict[inference_mode_list[0]], scale=0.5)
-            sft_dropdown = gr.Dropdown(choices=sft_spk, label='选择预训练音色', value=sft_spk[0], scale=0.25)
+            # CosyVoice3 只有一个内置音色，但可跨语种合成；允许自定义值以接受英文音色名
+            sft_dropdown = gr.Dropdown(choices=sft_spk, value=sft_spk[0], allow_custom_value=True, label='选择预训练音色', scale=0.25)
             stream = gr.Radio(choices=stream_mode_list, label='是否流式推理', value=stream_mode_list[0][1])
             speed = gr.Number(value=1, label="速度调节(仅支持非流式推理)", minimum=0.5, maximum=2.0, step=0.1)
             with gr.Column(scale=0.25):

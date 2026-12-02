@@ -37,6 +37,7 @@ def _stop_child() -> None:
             _ = subprocess.run(
                 ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
                 capture_output=True, timeout=10,
+                encoding="utf-8", errors="replace",
             )
     except Exception:
         try:
