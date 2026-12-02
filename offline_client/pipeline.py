@@ -549,6 +549,12 @@ class Pipeline:
                     speaker=cached_speaker or wanted,
                 )
         logger.info("[3/5] 听觉层：生成配音")
+        if not self.mock:
+            mode, instruct = self.tts._effective_voice(wanted)
+            logger.info(
+                f"[3/5] 音色生效配置：{wanted} → 模式={mode}，"
+                f"instruct={instruct or '(未设置)'}"
+            )
         progress and progress(3, 5, "生成配音")
         if not self.mock:
             def tts_progress(msg: str) -> None:

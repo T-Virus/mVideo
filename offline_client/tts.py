@@ -44,6 +44,13 @@ VOICE_INSTRUCTS: dict[str, str] = {
 # 这两个模式下 CosyVoice3 会忽略音色名，需要自动切到自然语言控制
 VOICE_IGNORED_MODES = ("3s极速复刻", "预训练音色")
 
+# CosyVoice3 的 instruct2 对音色（男/女）控制很弱，实测中文男声基频仍在女声区。
+# 对标记为男声的音色做轻度降调后处理，让"选男声"稳定听得出差异；女声保持原样。
+VOICE_PITCH_SHIFT: dict[str, float] = {
+    "中文男": 0.72, "英文男": 0.72, "English Male": 0.72,
+    "日语男": 0.75,
+}
+
 
 @dataclass
 class Segment:
@@ -408,7 +415,8 @@ class CosyVoiceClient:
         if self.mock:
             return "mock"
         mode, instruct = self._effective_voice(speaker)
-        return f"{mode}|{instruct}"
+        wanted = self._speaker(speaker)
+        return f"{mode}|{instruct}|pitch={VOICE_PITCH_SHIFT.get(wanted, 1.0)}"
 
     def _gradio_args(self, text: str, speaker: str = "") -> list[Any]:
         """按 webui.py 的 generate_audio 参数顺序构造 10 个入参。"""
@@ -560,8 +568,16 @@ class CosyVoiceClient:
                     src = tmpdir / f"raw_{i:03d}.bin"
                     src.write_bytes(raw)
                     wav = tmpdir / f"seg_{i:03d}.wav"
+                    wanted = self._speaker(speaker)
+                    shift = float(VOICE_PITCH_SHIFT.get(wanted, 1.0))
+                    vol = str(self.cfg.get("cosyvoice", "volume", 1.0) or 1.0)
+                    afilter = f"volume={vol}"
+                    if shift < 1.0:
+                        # asetrate 降调 + atempo 补偿时长，避免男声变慢
+                        afilter += f",asetrate=44100*{shift},aresample=44100,atempo={1 / shift:.3f}"
                     run_cmd([
                         ffmpeg_exe(), "-y", "-i", str(src),
+                        "-af", afilter,
                         "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le", str(wav),
                     ])
                     wavs.append(wav)
