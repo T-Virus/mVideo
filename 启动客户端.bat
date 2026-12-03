@@ -24,7 +24,7 @@ echo.
 "%PY%" -c "import streamlit, loguru, toml, requests, PIL, imageio_ffmpeg, pyautogui, pyperclip" >nul 2>nul
 if errorlevel 1 (
     echo [ERROR] Python environment is missing client dependencies.
-    echo         Run setup_cosy_env.bat (or: python -m pip install -r requirements.txt) first.
+    echo         Run setup_cosy_env.bat or python -m pip install -r requirements.txt first.
     pause
     exit /b 1
 )

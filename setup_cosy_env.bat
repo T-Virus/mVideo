@@ -53,5 +53,5 @@ if errorlevel 1 (
 )
 
 echo.
-echo Done. Now run: 启动客户端.bat
+echo Done. Now run the client startup batch file.
 pause

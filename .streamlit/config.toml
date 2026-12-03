@@ -1,0 +1,10 @@
+# 牛油果绿 + 奶白主题：覆盖 Streamlit 默认红色高亮与纯白/纯黑配色
+[theme]
+primaryColor = "#6F9440"
+backgroundColor = "#F7F4E8"
+secondaryBackgroundColor = "#FFFDF5"
+textColor = "#354427"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false
