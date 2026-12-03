@@ -17,4 +17,5 @@ storage/
 *.tmp
 .DS_Store
 Thumbs.db
+.workbuddy/
 .workbuddy/memory/
