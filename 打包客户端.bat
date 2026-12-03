@@ -57,6 +57,8 @@ if errorlevel 8 (
     pause
     exit /b 1
 )
+rem /XD cannot delete stale __pycache__ already present in destination; sweep them
+for /d /r "%CDDIR%\CosyVoice" %%d in (__pycache__) do if exist "%%d" rmdir /s /q "%%d"
 rem Remove runtime leftovers so the release stays clean
 del /q "%CDDIR%\client_start.log" 2>nul
 if exist "%CDDIR%\storage" rmdir /s /q "%CDDIR%\storage"
