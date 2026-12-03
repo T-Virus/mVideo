@@ -9,10 +9,14 @@ CosyVoice 生态接口形态不统一，本模块按优先级探测：
 """
 from __future__ import annotations
 
+import array
 import base64
 import json
+import math
 import re
+import sys
 import time
+import wave
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -89,6 +93,139 @@ def pitch_filter(shift: float, volume: float = 1.0, method: str = "auto") -> tup
         f"{af},asetrate=44100*{shift},aresample=44100,atempo={1 / shift:.3f}",
         "asetrate",
     )
+
+
+# ---------------------------------------------------------------- 音频连贯化
+# 逐句 TTS 的硬拼接会产生「大喘气」割裂感，原因有四：模型每句自带不等长的
+# 首尾静音（叠加成忽长忽短的空白）、每句重新起气、concat 是样本级硬切产生
+# 波形突变、逐句推理响度不一致。按有声书/播客的行业标准处理：
+#   1) 裁掉每句首尾静音，只留少量保护边距（避免吃掉辅音）
+#   2) 按句尾标点插入确定时长的停顿，不再依赖模型随机 padding
+#   3) 每句首尾淡入淡出，消除咔哒声
+#   4) 逐句 RMS 归一化到统一响度，避免句间音量跳变
+#   5) 用累计样本数重建字幕时间轴，与最终 wav 严格对齐
+AUDIO_RATE = 44100
+
+
+def _opt(cfg: Config, section: str, key: str, default: Any, cast: Any = float) -> Any:
+    """读取配置：允许显式写 0 / False，不会被 `or default` 吞掉。"""
+    value = cfg.get(section, key, None)
+    return default if value is None else cast(value)
+
+
+def continuity_settings(cfg: Config) -> dict[str, Any]:
+    """连贯化参数集中读取，便于签名与拼接共用同一份语义。"""
+    return {
+        "enabled": _opt(cfg, "audio", "continuity", True, bool),
+        "pause_sentence": _opt(cfg, "audio", "pause_sentence", 0.30),
+        "pause_clause": _opt(cfg, "audio", "pause_clause", 0.16),
+        "pause_default": _opt(cfg, "audio", "pause_default", 0.24),
+        "tail_pause": _opt(cfg, "audio", "tail_pause", 0.12),
+        "keep_head_ms": _opt(cfg, "audio", "keep_head_ms", 30, int),
+        "keep_tail_ms": _opt(cfg, "audio", "keep_tail_ms", 60, int),
+        "silence_threshold_db": _opt(cfg, "audio", "silence_threshold_db", -45.0),
+        "fade_ms": _opt(cfg, "audio", "fade_ms", 20, int),
+        "rms_target": _opt(cfg, "audio", "rms_target", 3200.0),
+    }
+
+
+def _read_wav_mono(path: Path) -> array.array:
+    """读取统一后的 PCM 分段；格式不符直接报错，避免静默降质。"""
+    with wave.open(str(path), "rb") as w:
+        rate, channels, width = w.getframerate(), w.getnchannels(), w.getsampwidth()
+        raw = w.readframes(w.getnframes())
+    if (rate, channels, width) != (AUDIO_RATE, 1, 2):
+        raise TTSError(f"配音分段格式异常（{rate}Hz/{channels}ch/{width * 8}bit）：{path}")
+    buf = array.array("h")
+    buf.frombytes(raw)
+    if sys.byteorder != "little":
+        buf.byteswap()
+    return buf
+
+
+def _write_wav_mono(path: Path, samples: array.array) -> None:
+    buf = array.array("h", samples)
+    if sys.byteorder != "little":
+        buf.byteswap()
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(AUDIO_RATE)
+        w.writeframes(buf.tobytes())
+
+
+def _rms(samples: array.array) -> float:
+    if not samples:
+        return 0.0
+    return math.sqrt(sum(x * x for x in samples) / len(samples))
+
+
+def _active_range(
+    samples: array.array, *, threshold_db: float,
+    keep_head_ms: int, keep_tail_ms: int, win_ms: int = 10,
+) -> tuple[int, int]:
+    """按窗口 RMS 找真实语音区间；全静音（mock 段）原样返回，不丢段。"""
+    n = len(samples)
+    win = max(1, int(AUDIO_RATE * win_ms / 1000))
+    limit = 32768.0 * (10 ** (threshold_db / 20.0))
+    first = last = None
+    for i in range(0, n, win):
+        if _rms(samples[i:i + win]) >= limit:
+            if first is None:
+                first = i
+            last = min(n, i + win)
+    if first is None:
+        return 0, n
+    head = int(AUDIO_RATE * keep_head_ms / 1000)
+    tail = int(AUDIO_RATE * keep_tail_ms / 1000)
+    return max(0, first - head), min(n, last + tail)
+
+
+def _normalize_rms(
+    samples: array.array, *, target: float = 3200.0,
+    min_gain: float = 0.25, max_gain: float = 2.0,
+) -> array.array:
+    """逐句响度对齐：最多提升 6dB、最多衰减 12dB，避免放大底噪。
+
+    衰减侧要比提升侧宽松：模型偶尔会吐出明显偏响的句子，若把增益下限
+    卡在 -6dB，这类句子仍然盖过其他句子，响度对齐就失效了。
+    """
+    cur = _rms(samples)
+    if cur <= 0 or target <= 0:
+        return samples
+    gain = min(max_gain, max(min_gain, target / cur))
+    if abs(gain - 1.0) < 1e-3:
+        return samples
+    return array.array("h", (max(-32768, min(32767, int(x * gain))) for x in samples))
+
+
+def _fade_edges(samples: array.array, *, fade_ms: int) -> array.array:
+    """首尾线性淡入淡出，拼接点归零，消除波形突变/咔哒声。"""
+    n = len(samples)
+    f = min(int(AUDIO_RATE * fade_ms / 1000), n // 2)
+    if f <= 0:
+        return samples
+    out = array.array("h", samples)
+    for i in range(f):
+        k = i / f
+        out[i] = int(out[i] * k)
+        out[n - 1 - i] = int(out[n - 1 - i] * k)
+    return out
+
+
+def pause_seconds(text: str, cfg: Config) -> float:
+    """按句尾标点给确定时长的自然停顿，取代模型随机 padding。"""
+    opt = continuity_settings(cfg)
+    tail = str(text or "").rstrip()
+    if not tail:
+        return opt["pause_default"]
+    ch = tail[-1]
+    if ch in "。！？!?…":
+        return opt["pause_sentence"]
+    if ch in "，、；：,;:":
+        return opt["pause_clause"]
+    return opt["pause_default"]
+
 
 # Streamlit 任务面板每轮刷新都会重建客户端，音色探测在模块级缓存，
 # 避免高频重跑时持续打 CosyVoice 的 /openapi.json、/config 等接口。
@@ -492,8 +629,9 @@ class CosyVoiceClient:
     def voice_signature(self, speaker: str = "") -> str:
         """实际合成配置指纹：任一影响音频的参数变化都必须重合成。
 
-        覆盖推理参数（speed/seed/参考音频）、后处理（volume/pitch）和音色指令，
-        旧版只含 mode|instruct|pitch，改语速/音量后仍会复用旧音频。
+        覆盖推理参数（speed/seed/参考音频）、后处理（volume/pitch）、
+        音频连贯化参数和音色指令。v3 起加入 [audio]，旧配音缓存会自动失效一次，
+        因为拼接方式变化后音频内容不再相同。
         """
         mode, instruct = self._effective_voice(speaker)
         wanted = self._speaker(speaker)
@@ -510,8 +648,9 @@ class CosyVoiceClient:
             "prompt_wav": self._prompt_ref(),
             "seed": int(self.cfg.get("cosyvoice", "seed", 0) or 0),
             "base_url": self.base,
+            "audio": continuity_settings(self.cfg),
         }
-        return "v2:" + stable_id(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+        return "v3:" + stable_id(json.dumps(payload, ensure_ascii=False, sort_keys=True))
 
     def _gradio_args(self, text: str, speaker: str = "") -> list[Any]:
         """按 webui.py 的 generate_audio 参数顺序构造 10 个入参。"""
@@ -677,9 +816,9 @@ class CosyVoiceClient:
                     wav = tmpdir / f"seg_{i:03d}.wav"
                     wanted = self._speaker(speaker)
                     shift = float(VOICE_PITCH_SHIFT.get(wanted, 1.0))
-                    vol = str(self.cfg.get("cosyvoice", "volume", 1.0) or 1.0)
                     method = str(self.cfg.get("cosyvoice", "pitch_method", "auto") or "auto")
-                    afilter, used = pitch_filter(shift, vol, method)
+                    # 音量改为拼接后整段统一施加，避免逐句处理造成句间响度跳变
+                    afilter, used = pitch_filter(shift, 1.0, method)
                     if used == "rubberband" and i == 1:
                         logger.info(f"男声降调：rubberband phase vocoder（pitch={shift}）")
                     run_cmd([
@@ -694,37 +833,91 @@ class CosyVoiceClient:
                 speaker=self._speaker(speaker) if not use_mock else "mock",
             )
         finally:
+            # 清理是「尽力而为」：临时分片删不掉（被占用 / 权限 / 安全策略拦截）
+            # 绝不能反过来把 try 里已经成功的配音结果变成异常，更不能让任务静默挂起。
+            # 现场曾因批量删除保护拦下 raw_005.bin，导致英文链路中断且锁文件残留。
+            leftover = 0
             for p in tmpdir.glob("*"):
-                p.unlink(missing_ok=True)
+                try:
+                    p.unlink(missing_ok=True)
+                except OSError as exc:
+                    leftover += 1
+                    logger.warning(f"临时分片清理跳过 {p.name}：{exc}")
             try:
                 tmpdir.rmdir()
             except OSError:
-                pass
+                leftover += 1
+            if leftover:
+                logger.warning(
+                    f"配音临时目录仍有 {leftover} 项未清理：{tmpdir.name}（不影响本次结果，下次会自动重试）"
+                )
 
     def _assemble(
         self, wavs: list[Path], sentences: list[str], output: Path,
-        engine: str, speaker: str = "",
+        engine: str, speaker: str = "", *, smooth: bool | None = None,
     ) -> TTSResult:
-        list_file = output.parent / f".{output.stem}_concat.txt"
-        list_file.write_text(
-            "\n".join(f"file '{str(p.resolve()).replace(chr(92), '/')}'" for p in wavs),
-            encoding="utf-8",
-        )
-        try:
-            run_cmd([
-                ffmpeg_exe(), "-y", "-f", "concat", "-safe", "0",
-                "-i", str(list_file), "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "1", str(output),
-            ])
-        finally:
-            list_file.unlink(missing_ok=True)
-        cursor = 0.0
+        """拼接逐句音频：裁剪首尾静音 → 响度对齐 → 淡化 → 按标点插入停顿。
+
+        旧实现用 ffmpeg concat 硬拼，模型自带的不等长首尾静音叠加成「大喘气」，
+        且样本级硬切会产生咔哒声。这里用 PCM 级拼接，并用累计样本数重建时间轴，
+        保证字幕/画面与最终 wav 严格对齐（不再依赖逐段 probe_duration 累加误差）。
+        """
+        opt = continuity_settings(self.cfg)
+        do_smooth = opt["enabled"] if smooth is None else bool(smooth)
+        parts: list[array.array] = []
+        trimmed = 0
+        for wav in wavs:
+            samples = _read_wav_mono(wav)
+            if do_smooth:
+                before = len(samples)
+                start, end = _active_range(
+                    samples,
+                    threshold_db=opt["silence_threshold_db"],
+                    keep_head_ms=opt["keep_head_ms"],
+                    keep_tail_ms=opt["keep_tail_ms"],
+                )
+                samples = samples[start:end]
+                trimmed += before - len(samples)
+                samples = _normalize_rms(samples, target=opt["rms_target"])
+                samples = _fade_edges(samples, fade_ms=opt["fade_ms"])
+            if not samples:
+                # 极端情况下也不丢句：保留一个极短静音段维持时间轴
+                samples = array.array("h", [0]) * int(AUDIO_RATE * 0.02)
+            parts.append(samples)
+
+        out = array.array("h")
         segments: list[Segment] = []
-        for text, wav in zip(sentences, wavs):
-            dur = probe_duration(wav)
-            segments.append(Segment(text=text, start=cursor, end=cursor + dur))
-            cursor += dur
-        logger.info(f"配音完成：{output.name}，{cursor:.1f}s，{len(segments)} 句，引擎 {engine}")
+        cursor = 0  # 累计样本数
+        zero = array.array("h", [0])
+        for i, (text, part) in enumerate(zip(sentences, parts)):
+            seg_start = cursor / AUDIO_RATE
+            out.extend(part)
+            cursor += len(part)
+            if do_smooth:
+                pause = (
+                    opt["tail_pause"] if i == len(parts) - 1
+                    else pause_seconds(text, self.cfg)
+                )
+                n_silence = max(0, int(AUDIO_RATE * pause))
+                out.extend(zero * n_silence)
+                cursor += n_silence
+            # 停顿归入前一句，让画面切换发生在下一句起音处，而不是语音中间
+            segments.append(Segment(text=text, start=seg_start, end=cursor / AUDIO_RATE))
+
+        vol = _opt(self.cfg, "cosyvoice", "volume", 1.0)
+        if do_smooth and abs(vol - 1.0) > 1e-6:
+            out = array.array(
+                "h", (max(-32768, min(32767, int(x * vol))) for x in out)
+            )
+        _write_wav_mono(output, out)
+        duration = cursor / AUDIO_RATE
+        if do_smooth:
+            logger.info(
+                f"配音连贯化：裁剪首尾静音 {trimmed / AUDIO_RATE:.2f}s，"
+                f"句间停顿按标点分配，逐句响度对齐，首尾淡化 {opt['fade_ms']}ms"
+            )
+        logger.info(f"配音完成：{output.name}，{duration:.2f}s，{len(segments)} 句，引擎 {engine}")
         return TTSResult(
-            audio_path=output, duration=cursor, segments=segments,
+            audio_path=output, duration=duration, segments=segments,
             engine=engine, speaker=speaker,
         )

@@ -35,11 +35,16 @@ def _log_format(record: dict) -> str:
     extra.setdefault("component", "app")
     ts = record["time"].strftime("%H:%M:%S")
     level = record["level"].name
-    # loguru 不会自动补换行（默认格式串自带末尾 \n），callable 必须自己带上
+    # loguru 不会自动补换行（默认格式串自带末尾 \n），callable 必须自己带上。
+    # 关键：callable format 的返回值仍会被 loguru 当作「格式串」做颜色标记解析，
+    # 所以消息必须用 {message} 占位符交给 loguru 插值，绝不能用 f-string 拼进来。
+    # 否则 instruct 里的 <|endofprompt|>、第三方库回显的 <div>、甚至 "a < b"
+    # 都会被当成非法颜色标签抛 ValueError，整条日志从控制台与文件里一起丢失。
+    # 时间/级别/任务 ID/组件由可控值构成（job_id 已清洗），预插值安全。
     return (
         f"<green>{ts}</green> | <level>{level:<7}</level> | "
         f"<cyan>{extra['job_id']}</cyan> | <dim>{extra['component']}</dim> | "
-        f"{record['message']}\n"
+        "{message}\n"
     )
 
 

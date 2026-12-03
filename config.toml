@@ -22,12 +22,24 @@ use_send_button = false
 click_download = true
 # 下载等待秒数（图片出现在对话里后，点下载再等多久）
 download_wait_seconds = 20
-# 界面坐标；豆包改版后只改这里，不改代码
+# 按钮视觉定位：运行 `python main.py calibrate-buttons` 采集按钮模板后自动生效。
+# 没有模板时自动回退到下面的基准坐标，不影响原有流程。
+vision_enabled = true
+vision_search_radius = 220
+# 匹配度阈值，调低更容易命中但可能误点；0.86 对豆包默认主题够用
+vision_threshold = 0.86
+# 模板目录，留空用 storage/cache/templates
+template_dir = ""
+# 界面坐标；豆包改版后运行 calibrate-buttons 重新采集，或手动改这里
+# 程序先悬停 copy_hover 让复制按钮浮现，再定位 script_copy 附近的图标。
+# 若取回复失败，查看 storage/cache/copy_fail_*.png 现场截图。
 [doubao.coords]
 input = [900, 965]
 send = [1416, 985]
 new_chat = [272, 52]
 script_copy = [631, 848]
+# 回复正文上的稳定悬停点，用来让复制按钮浮现
+copy_hover = [980, 500]
 script_reply = [980, 500]
 # 对话中生成的图片中心（悬停它才会让下载按钮浮现）
 image_hover = [202, 576]
@@ -84,6 +96,26 @@ seed = 0
 pitch_method = "auto"
 # 请求超时秒数
 timeout = 180
+
+[audio]
+# 逐句配音连贯化：模型每句自带不等长的首尾静音，硬拼接会叠加成忽长忽短的
+# 空白（听感像「大喘气」），且样本级硬切有咔哒声。这里裁剪首尾静音、按标点
+# 插入确定停顿、首尾淡化、逐句响度对齐。关闭则退回旧硬拼接（不建议）。
+continuity = true
+# 句间停顿（秒），按句尾标点分配，取代模型随机 padding
+pause_sentence = 0.30   # 。！？!?…
+pause_clause = 0.16     # ，、；：,;:
+pause_default = 0.24    # 其他结尾
+tail_pause = 0.12       # 最后一句的收尾留白
+# 裁剪首尾静音时保留的语音边距（毫秒），太小会吃掉辅音
+keep_head_ms = 30
+keep_tail_ms = 60
+# 静音判定阈值（dBFS）：调低保留更多气声，调高裁得更干净
+silence_threshold_db = -45
+# 每句首尾淡化时长（毫秒），消除拼接处波形突变
+fade_ms = 20
+# 逐句响度归一目标（RMS，16bit 满幅 32768），0 表示关闭归一化
+rms_target = 3200
 
 [script]
 # 内容类型：talk 纯口播干货 / tutorial 教程步骤 / story 剧情反转 / review 探店测评

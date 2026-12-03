@@ -10,7 +10,7 @@
   python main.py normalize a.jpg b.mp4  # 本地素材统一裁剪、视频去音轨
   python main.py generate "主题" --assets a.jpg b.mp4  # 用本地素材出片
   python main.py tts-test "你好"        # 测试配音
-  python main.py calibrate-image-download  # 校准豆包图片下载按钮坐标
+  python main.py calibrate-buttons       # 采集豆包复制/下载按钮模板与坐标
 """
 from __future__ import annotations
 
@@ -59,6 +59,16 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         except ImportError:
             deps[mod] = False
     results.append(_check("GUI 依赖", all(deps.values()), ", ".join(f"{k}={'ok' if v else 'NO'}" for k, v in deps.items())))
+
+    from offline_client.button_finder import ButtonFinder
+
+    finder = ButtonFinder(cfg.path_for("cache", "templates"))
+    vision_ready = finder.has_template("copy") and finder.has_template("download")
+    results.append(_check(
+        "按钮视觉定位",
+        True if vision_ready else None,
+        "模板已就绪" if vision_ready else "未校准，运行 python main.py calibrate-buttons",
+    ))
 
     # 豆包
     from offline_client.doubao import DoubaoDesktop
@@ -147,11 +157,14 @@ def cmd_script(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_calibrate_download(args: argparse.Namespace) -> int:
-    """分别记录『图片中心』和『浮现后的下载按钮』两个坐标。"""
+def cmd_calibrate_buttons(args: argparse.Namespace) -> int:
+    """采集「复制 / 下载」按钮模板，并更新悬停锚点与基准坐标。"""
     import re
     import time
 
+    from PIL import ImageGrab
+
+    from offline_client.button_finder import ButtonFinder
     from offline_client.doubao import BASE_H, BASE_W
 
     try:
@@ -160,9 +173,11 @@ def cmd_calibrate_download(args: argparse.Namespace) -> int:
         logger.error("缺少 pyautogui，请在 .venv-cosy 执行：python -m pip install pyautogui")
         return 1
 
+    cfg = Config()
     screen_w, screen_h = pyautogui.size()
-    print("请先在豆包里生成一张图，让图片下方出现圆形下载按钮。")
-    print("注意：只在对话里的小图上悬停，不要点开预览大图，也不要点击鼠标。")
+    finder = ButtonFinder(cfg.path_for("cache", "templates"))
+    print("请先把豆包窗口最大化，让一条回复和一张生成图片同时可见。")
+    print("以下每步只移动鼠标、不要点击；倒计时结束时记录当前鼠标位置。")
 
     def countdown(label: str, seconds: int = 6) -> tuple[int, int]:
         print(f"\n{label}")
@@ -173,56 +188,51 @@ def cmd_calibrate_download(args: argparse.Namespace) -> int:
         print(f"\n  实际屏幕坐标：{pos}")
         return int(pos.x), int(pos.y)
 
-    ax, ay = countdown("第一步：把鼠标移到【图片正中间】，停留到下载按钮浮现")
-    bx, by = countdown("第二步：保持按钮可见，把鼠标移到【圆形下载按钮】正中间")
-
-    # 配置存的是 1920x1080 基准坐标，校准记录的是实际屏幕坐标，需要反算回基准
-    pairs = (
-        ("image_hover", (ax, ay)),
-        ("image_download", (bx, by)),
+    steps = (
+        ("copy_hover", "第一步：把鼠标停在【回复正文】上（不要点），让复制按钮浮现"),
+        ("script_copy", "第二步：保持悬停，把鼠标移到浮现的【复制按钮】中心"),
+        ("image_hover", "第三步：把鼠标停在【生成的图片中心】"),
+        ("image_download", "第四步：把鼠标移到浮现的【圆形下载按钮】中心"),
     )
-    base_pairs = [
-        (key, int(round(x * BASE_W / screen_w)), int(round(y * BASE_H / screen_h)))
-        for key, (x, y) in pairs
-    ]
+    template_names = {"script_copy": "copy", "image_download": "download"}
+    base_pairs: list[tuple[str, int, int]] = []
+    for key, tip in steps:
+        x, y = countdown(tip)
+        name = template_names.get(key)
+        if name:
+            path = finder.save_template(name, (x, y), screenshot=ImageGrab.grab())
+            print(f"  已保存按钮模板：{path}")
+        base_pairs.append(
+            (key, int(round(x * BASE_W / screen_w)), int(round(y * BASE_H / screen_h)))
+        )
 
-    cfg_path = Path(__file__).resolve().parent / "config.toml"
+    cfg_path = cfg.path
     text = cfg_path.read_text(encoding="utf-8")
-    found = False
+
+    def set_coord(source: str, key: str, x: int, y: int) -> str:
+        line = f"{key} = [{x}, {y}]"
+        pattern = re.compile(rf"^{re.escape(key)}\s*=\s*\[[^\]]*\]", re.M)
+        if pattern.search(source):
+            return pattern.sub(line, source, count=1)
+        marker = re.compile(r"^(script_copy\s*=\s*\[[^\]]*\])", re.M)
+        if marker.search(source):
+            return marker.sub(lambda m: f"{m.group(1)}\n{line}", source, count=1)
+        logger.warning(f"config.toml 缺少 {key}，请手动添加")
+        return source
+
     for key, x, y in base_pairs:
-        pattern = re.compile(rf"^{key}\s*=\s*\[[^\]]*\]", re.M)
-        if pattern.search(text):
-            text = pattern.sub(f"{key} = [{x}, {y}]", text, count=1)
-            found = True
-        else:
-            logger.warning(f"config.toml 缺少 {key}，请手动添加")
-    if not found:
-        return 1
+        text = set_coord(text, key, x, y)
     atomic_write_text(cfg_path, text)
+
     print(f"\n屏幕实际分辨率：{screen_w}x{screen_h}")
     for key, x, y in base_pairs:
         print(f"  {key} = [{x}, {y}]")
-
-    # 回到图片中心让按钮浮现，截图并标出两个记录点，方便用户核对
-    try:
-        from PIL import ImageDraw, ImageGrab
-
-        pyautogui.moveTo(ax, ay, duration=0.4)
-        time.sleep(2.0)
-        shot = ImageGrab.grab()
-        draw = ImageDraw.Draw(shot)
-        draw.ellipse((ax - 14, ay - 14, ax + 14, ay + 14), outline="green", width=3)
-        draw.ellipse((bx - 14, by - 14, bx + 14, by + 14), outline="red", width=3)
-        check_path = Config().path_for("cache", "calibration_check.png")
-        shot.save(check_path)
-        print(f"核对截图（绿圈=图片中心，红圈=下载按钮）：{check_path}")
-    except Exception as exc:
-        logger.debug(f"校准截图生成失败（不影响配置）：{exc}")
-
-    logger.success(
-        f"已写入 {cfg_path}（已换算为 1920x1080 基准坐标），重启界面后生效。"
-    )
+    logger.success(f"已写入 {cfg_path} 并保存按钮模板，重启界面后自动生效。")
     return 0
+
+
+# 旧命令名保留为别名，避免已有文档和脚本失效
+cmd_calibrate_download = cmd_calibrate_buttons
 
 
 def cmd_normalize(args: argparse.Namespace) -> int:
@@ -325,8 +335,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("doctor", help="环境体检").set_defaults(func=cmd_doctor)
     sub.add_parser("setup-cosy", help="初始化 CosyVoice 运行环境（仅一次）").set_defaults(func=cmd_setup_cosy)
     sub.add_parser(
-        "calibrate-image-download", help="校准豆包图片下载按钮坐标（鼠标悬停 8 秒）"
-    ).set_defaults(func=cmd_calibrate_download)
+        "calibrate-buttons", help="采集豆包复制/下载按钮模板与悬停锚点"
+    ).set_defaults(func=cmd_calibrate_buttons)
+    sub.add_parser(
+        "calibrate-image-download", help="兼容旧命令，等同 calibrate-buttons"
+    ).set_defaults(func=cmd_calibrate_buttons)
 
     g = sub.add_parser("generate", help="一键生成视频")
     g.add_argument("topic")

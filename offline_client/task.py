@@ -163,6 +163,19 @@ class TaskController:
             topic, jid = self._status.topic, self._status.job_id
         return self.start(job, *args, topic=topic, job_id=jid, **kwargs)
 
+    def rerun(self) -> bool:
+        """非活动态用上一次的 job 与参数重跑（已缓存步骤自动复用）。
+
+        用于「任务已完成但英文版没产出」这类部分成功场景：不需要回创作页
+        重新填参数，也不清空缓存，只把没跑完的链路补上。
+        """
+        with self._lock:
+            if self._status.state in ACTIVE_STATES or not self._job:
+                return False
+            job, args, kwargs = self._job, self._args, self._kwargs
+            topic, jid = self._status.topic, self._status.job_id
+        return self.start(job, *args, topic=topic, job_id=jid, **kwargs)
+
     def resume(self) -> bool:
         """停止/暂停后继续：复用缓存从断点继续。"""
         with self._lock:

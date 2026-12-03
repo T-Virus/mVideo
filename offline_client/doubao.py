@@ -20,9 +20,26 @@ from typing import Any, Callable
 
 from loguru import logger
 
+from .button_finder import ButtonFinder
 from .config import Config
 from .task import TaskCancelled, TaskStopped
 from .utils import slug
+
+
+def _enable_dpi_awareness() -> None:
+    """统一 ctypes / pyautogui / PIL 的坐标系，避免高 DPI 下按钮整体偏移。"""
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+        return
+    except Exception:
+        pass
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
+_enable_dpi_awareness()
 
 BASE_W, BASE_H = 1920, 1080
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
@@ -151,6 +168,13 @@ class DoubaoDesktop:
         self.mock = mock
         self.coords = config.doubao_coords
         self.download_root = config.download_root
+        template_dir = str(config.get("doubao", "template_dir", "") or "").strip()
+        self.finder = ButtonFinder(
+            Path(template_dir).expanduser() if template_dir else config.path_for("cache", "templates"),
+            radius=int(config.get("doubao", "vision_search_radius", 220) or 220),
+            threshold=float(config.get("doubao", "vision_threshold", 0.86) or 0.86),
+        )
+        self.vision_enabled = bool(config.get("doubao", "vision_enabled", True))
         self.image_wait = float(config.get("doubao", "image_wait_seconds", 45) or 45)
         self.script_wait = float(config.get("doubao", "script_wait_seconds", 30) or 30)
         self.poll = float(config.get("doubao", "poll_seconds", 5) or 5)
@@ -273,6 +297,51 @@ class DoubaoDesktop:
         except Exception:
             return 0
 
+    @staticmethod
+    def _set_foreground(hwnd: int) -> bool:
+        """把窗口切到前台；后台线程调用也要绕过 Windows 前台锁定。
+
+        单纯 SetForegroundWindow 在任务线程里基本会被系统拒绝，必须配合
+        AttachThreadInput + Alt 轻击，并用 SwitchToThisWindow 兜底。
+        """
+        if not hwnd:
+            return False
+        u, k = ctypes.windll.user32, ctypes.windll.kernel32
+        try:
+            if not u.IsWindow(hwnd):
+                return False
+            if u.GetForegroundWindow() == hwnd:
+                return True
+            fg = u.GetForegroundWindow()
+            fg_thread = u.GetWindowThreadProcessId(fg, None)
+            target = u.GetWindowThreadProcessId(hwnd, None)
+            current = k.GetCurrentThreadId()
+            hooked: list[int] = []
+            try:
+                for tid in (fg_thread, target):
+                    if tid and tid != current:
+                        u.AttachThreadInput(current, tid, True)
+                        hooked.append(tid)
+                u.ShowWindow(hwnd, 5)  # SW_SHOW，窗口最小化时先恢复
+                u.BringWindowToTop(hwnd)
+                u.keybd_event(0x12, 0, 0, 0)  # Alt down
+                u.keybd_event(0x12, 0, 2, 0)  # Alt up
+                u.SetForegroundWindow(hwnd)
+                time.sleep(0.2)
+            finally:
+                for tid in hooked:
+                    try:
+                        u.AttachThreadInput(current, tid, False)
+                    except Exception:
+                        pass
+            if u.GetForegroundWindow() == hwnd:
+                return True
+            u.SwitchToThisWindow(hwnd, True)
+            time.sleep(0.2)
+            return u.GetForegroundWindow() == hwnd
+        except Exception:
+            return False
+
     def require_ready(self) -> None:
         self._deps()
         if not self.find_windows(self.cfg):
@@ -291,7 +360,6 @@ class DoubaoDesktop:
             f"[{Path(self.process_path(hwnd)).name or '进程未知'}]"
         )
         u = ctypes.windll.user32
-        k = ctypes.windll.kernel32
         self._window_center = self._center_of(hwnd)
         try:
             u.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
@@ -301,34 +369,9 @@ class DoubaoDesktop:
         except Exception:
             pass
         for _ in range(3):
-            try:
-                fg = u.GetForegroundWindow()
-                if fg == hwnd:
-                    break
-                fg_thread = u.GetWindowThreadProcessId(fg, None)
-                target = u.GetWindowThreadProcessId(hwnd, None)
-                current = k.GetCurrentThreadId()
-                u.AttachThreadInput(current, fg_thread, True)
-                u.AttachThreadInput(current, target, True)
-                try:
-                    u.ShowWindow(hwnd, 3)
-                    u.BringWindowToTop(hwnd)
-                    u.keybd_event(0x12, 0, 0, 0)
-                    u.keybd_event(0x12, 0, 2, 0)
-                    u.SetForegroundWindow(hwnd)
-                finally:
-                    u.AttachThreadInput(current, fg_thread, False)
-                    u.AttachThreadInput(current, target, False)
-                time.sleep(0.4)
-                if u.GetForegroundWindow() == hwnd:
-                    break
-                try:
-                    u.SwitchToThisWindow(hwnd, True)
-                    time.sleep(0.3)
-                except Exception:
-                    pass
-            except Exception:
-                time.sleep(0.3)
+            if self._set_foreground(hwnd):
+                break
+            time.sleep(0.3)
         # 前台句柄为 0 时是非交互会话，后续真实鼠标点击仍会激活，不误报。
         # 多窗口时只选中了另一个豆包窗口也算成功，避免误报错。
         if u.GetForegroundWindow() not in (0, *handles):
@@ -338,26 +381,31 @@ class DoubaoDesktop:
 
     @contextmanager
     def session(self, message: str = "已完成"):
-        """一次 GUI 操作：结束后响提示音，并把焦点还给原来的窗口。"""
+        """一次 GUI 操作：结束后响提示音，并把焦点还给原来的窗口（浏览器）。"""
         previous = self._foreground()
+        finished = False
+        restored = True
         try:
             yield
+            finished = True
         finally:
-            try:
-                if previous and previous != self._foreground():
-                    u = ctypes.windll.user32
-                    u.ShowWindow(previous, 5)
-                    u.BringWindowToTop(previous)
-                    u.SetForegroundWindow(previous)
-            except Exception:
-                pass
+            if previous and previous != self._foreground():
+                restored = self._set_foreground(previous)
+                if not restored:
+                    logger.warning(
+                        "未能自动切回原来的窗口（浏览器）。请手动点一下浏览器页面；"
+                        "若豆包仍抢焦点，检查是否有置顶窗口。"
+                    )
             try:
                 import winsound
 
                 winsound.MessageBeep(winsound.MB_ICONASTERISK)
             except Exception:
                 pass
-            logger.info(f"豆包操作结束：{message}")
+            logger.info(
+                f"豆包操作结束（{'成功' if finished else '失败'}）：{message}"
+                + ("；已切回原窗口" if previous and restored else "")
+            )
 
     # ---------- 坐标与输入 ----------
     def _point(self, name: str) -> tuple[int, int]:
@@ -423,39 +471,96 @@ class DoubaoDesktop:
             self._pg.press("enter")
             time.sleep(0.35)
 
+    def _find_button(self, name: str, hint: tuple[int, int]) -> tuple[int, int] | None:
+        """从当前屏幕截图里找按钮中心；没模板或未启用时返回 None。"""
+        if not self.vision_enabled or not self.finder.has_template(name):
+            return None
+        try:
+            from PIL import ImageGrab
+
+            match = self.finder.locate(
+                name, hint, screenshot=ImageGrab.grab(),
+                log=lambda msg: logger.debug(msg),
+            )
+            if match:
+                logger.info(
+                    f"视觉定位 {name} 按钮：({match.x},{match.y}) score={match.score:.3f}"
+                )
+                return match.x, match.y
+        except Exception as exc:
+            logger.debug(f"视觉定位 {name} 按钮失败：{exc}")
+        return None
+
+    def _click_copy_button(self, pg: Any) -> None:
+        """悬停回复让复制按钮浮现，视觉定位后原地点击。
+
+        先悬停在稳定的回复正文锚点，再平移到按钮提示点以保留 hover 链；
+        按钮浮现后再用模板校准精确中心，避免气泡换行导致坐标漂移。
+        """
+        anchor = self.coords.get("copy_hover") or self.coords.get("script_reply", [980, 500])
+        ax, ay = self._point_from_base(*anchor)
+        pg.moveTo(ax, ay, duration=0.25)
+        time.sleep(0.4)
+
+        hx, hy = self._point_from_base(*self.coords.get("script_copy", [631, 848]))
+        pg.moveTo(hx, hy, duration=0.25)
+        time.sleep(0.5)
+
+        point = self._find_button("copy", (hx, hy)) or (hx, hy)
+        if point != (hx, hy):
+            pg.moveTo(*point, duration=0.25)
+            time.sleep(0.35)
+        pg.click()
+        time.sleep(0.8)
+
     def _grab_reply(
         self, sentinel: str, validator: Callable[[dict[str, Any]], bool] | None = None,
         prompt_hint: str = "",
     ) -> dict[str, Any] | None:
-        """先点复制图标，失败则点正文 Ctrl+A/Ctrl+C。"""
+        """取回豆包回复：先 hover 让复制按钮浮现再点，失败则点正文 Ctrl+A/Ctrl+C。
+
+        豆包的复制按钮是 hover 才出现的；直接 click(x, y) 跳过去时按钮还没浮现，
+        点击落在正文上，剪贴板会一直保持 sentinel——表现为「没有完成复制」。
+        """
+        pg, pc = self._deps()
         for mode in ("copy", "select"):
             try:
-                self._pc.copy(sentinel)
+                pc.copy(sentinel)
+                time.sleep(0.15)  # 等剪贴板写入生效，避免读到上一次的内容
                 if mode == "copy":
-                    self._pg.click(*self._point_from_base(
-                        *self.coords.get("script_copy", [631, 848])
-                    ))
-                    time.sleep(0.6)
+                    self._click_copy_button(pg)
                 else:
-                    self._pg.click(*self._point_from_base(
+                    x, y = self._point_from_base(
                         *self.coords.get("script_reply", [980, 500])
-                    ))
+                    )
+                    pg.moveTo(x, y, duration=0.2)
+                    pg.click()
                     time.sleep(0.3)
-                    self._pg.hotkey("ctrl", "a")
+                    pg.hotkey("ctrl", "a")
                     time.sleep(0.2)
-                    self._pg.hotkey("ctrl", "c")
-                    time.sleep(0.4)
-                raw = self._pc.paste()
+                    pg.hotkey("ctrl", "c")
+                    time.sleep(0.5)
+                raw = pc.paste()
                 if not raw.strip() or raw.strip() == sentinel:
+                    logger.debug(
+                        f"复制模式 {mode}：剪贴板未变化"
+                        "（复制按钮没点中，或回复还没生成完）"
+                    )
                     continue
-                if prompt_hint and prompt_hint in raw:
-                    # 复制到的是输入框里的 prompt（内含待翻译的中文脚本），不是回复
+                if validator is None and prompt_hint and prompt_hint in raw:
+                    # 无校验器时只能靠 prompt 片段排除整页回显；有校验器时交给
+                    # extract_json 挑合规对象，避免整页里带着 prompt 就把真回复丢了。
+                    logger.debug(f"复制模式 {mode}：复制到输入框 prompt，跳过")
                     continue
                 data = extract_json(raw, validator=validator)
                 if validator is None or validator(data):
                     return data
-            except Exception:
-                continue
+                logger.debug(
+                    f"复制模式 {mode}：内容不合规"
+                    + ("（复制到 prompt 或历史对话）" if prompt_hint and prompt_hint in raw else "")
+                )
+            except Exception as exc:
+                logger.debug(f"复制模式 {mode} 失败：{exc}")
         return None
 
     # ---------- 主接口：脚本 / 任意结构化回复 ----------
@@ -475,7 +580,7 @@ class DoubaoDesktop:
         self.require_ready()
         wait = float(wait_seconds or self.script_wait)
         check = validator or (lambda _data: True)
-        with self.session(f"{label}已取回"):
+        with self.session(f"{label}处理结束"):
             self.activate()
             last_error: Exception | None = None
             for attempt in range(1, max(1, attempts) + 1):
@@ -495,6 +600,7 @@ class DoubaoDesktop:
                             validator=check, prompt_hint=prompt[:80],
                         )
                         if data:
+                            logger.info(f"{label}已取回")
                             return data
                     last_error = DoubaoError(f"第 {attempt} 次未在 {wait:.0f}s 内取到{label}")
                 except (TaskCancelled, TaskStopped):
@@ -502,7 +608,12 @@ class DoubaoDesktop:
                 except Exception as exc:
                     last_error = exc
                     logger.warning(f"豆包获取{label}失败（第 {attempt} 次）：{exc}")
-            raise DoubaoError(f"获取{label}失败：{last_error}")
+            self._save_diagnostic_screenshot(1, 1, prefix="copy_fail")
+            raise DoubaoError(
+                f"获取{label}失败：{last_error}。请核对 config.toml 里 "
+                "[doubao.coords].script_copy / script_reply 坐标，"
+                "并查看 storage/cache/copy_fail_*.png 诊断截图后重试。"
+            )
 
     def generate_script(
         self, prompt: str, wait_seconds: float | None = None, language: str = "zh"
@@ -520,7 +631,7 @@ class DoubaoDesktop:
         if self.mock:
             raise DoubaoUnavailable("mock 模式下不调用豆包 GUI")
         self.require_ready()
-        with self.session("图片素材已生成"):
+        with self.session("图片素材处理结束"):
             self.activate()
             self._new_chat()
             self._input(f"请生成一张图片：{prompt}")
@@ -569,15 +680,17 @@ class DoubaoDesktop:
     def _image_baseline(self, exts: set[str]) -> dict[str, float]:
         return {str(p): p.stat().st_mtime for p in self._download_files(exts)}
 
-    def _save_diagnostic_screenshot(self, index: int, attempt: int) -> None:
-        """下载失败时留一张现场截图，方便核对悬浮按钮位置。"""
+    def _save_diagnostic_screenshot(
+        self, index: int, attempt: int, prefix: str = "download_fail"
+    ) -> None:
+        """操作失败时留一张现场截图，方便核对悬浮按钮/复制按钮位置。"""
         try:
             from PIL import ImageGrab
 
             shot = ImageGrab.grab()
-            path = self.cfg.path_for("cache", f"download_fail_{index}_{attempt}.png")
+            path = self.cfg.path_for("cache", f"{prefix}_{index}_{attempt}.png")
             shot.save(path)
-            logger.warning(f"下载失败现场截图已保存：{path}")
+            logger.warning(f"失败现场截图已保存：{path}")
         except Exception as exc:
             logger.debug(f"诊断截图保存失败（不影响主流程）：{exc}")
 
@@ -595,7 +708,9 @@ class DoubaoDesktop:
         time.sleep(0.2)
         pg.moveTo(hx, hy, duration=0.4)
         time.sleep(1.0)  # 足够按钮浮现
-        pg.moveTo(dx, dy, duration=0.6)  # 平滑过渡，保持 hover 链
+
+        point = self._find_button("download", (dx, dy)) or (dx, dy)
+        pg.moveTo(*point, duration=0.6)  # 平滑过渡，保持 hover 链
         time.sleep(0.5)  # 等按钮高亮稳定
         pg.click()  # 原地点击，不再带坐标二次跳转
         time.sleep(0.6)
@@ -684,7 +799,7 @@ class DoubaoDesktop:
             raise DoubaoUnavailable("mock 模式下不调用豆包 GUI")
         self.require_ready()
         results: list[dict[str, Any]] = []
-        with self.session(f"{len(shots)} 张素材已生成"):
+        with self.session(f"{len(shots)} 张素材处理结束"):
             self.activate()
             for i, shot in enumerate(shots, 1):
                 desc = str(shot.get("description") or shot.get("caption") or "").strip()

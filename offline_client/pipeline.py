@@ -30,6 +30,11 @@ from .utils import (
 
 Progress = Callable[[int, int, str], None]
 
+# 任意句末标点：配音稿已有语气边界时不再补句号，避免「，。」式的二次收尾
+_TRAILING_PUNCT = frozenset(
+    "。！？；…，、：,.!?;:…～~）)】」』》〉>\"'“”‘’·—-"
+)
+
 
 def script_signature(
     topic: str, context: str, plan: dict[str, Any],
@@ -769,10 +774,11 @@ class Pipeline:
             for shot in script.get("storyboard", []):
                 line = str(shot.get("caption") or "").strip()
                 if line and not has_template_markers(line):
-                    # 英文标点用英文句号，中文才补中文句号；避免字幕出现 "ours.。"
+                    # 只有"完全没有句末标点"才补句号。逗号/顿号/引号/括号结尾都算
+                    # 已有语气边界，再补一个句号会变成「，。」，TTS 会在停顿之后
+                    # 又来一次句末降调，听感就是多余的喘气与割裂。
                     english = self._is_english(line)
-                    ends = ".!?;…" if english else "。！？；…"
-                    if line[-1] not in ends:
+                    if line[-1] not in _TRAILING_PUNCT:
                         line = line + ("." if english else "。")
                     lines.append(line)
             if lines:
@@ -987,11 +993,17 @@ class Pipeline:
                 "voice.wav", "voice.json", "subtitle.srt",
                 "voice_en.wav", "voice_en.json", "subtitle_en.srt",
             ):
-                (job / f).unlink(missing_ok=True)
+                try:
+                    (job / f).unlink(missing_ok=True)
+                except OSError as exc:
+                    logger.warning(f"强制重生成：跳过清理 {f}：{exc}")
             for suffix in ("", "_en"):
                 out = self.cfg.path_for("output", f"{self._slug(topic)}{suffix}.mp4")
-                out.unlink(missing_ok=True)
-                (out.parent / f".{out.stem}.render.json").unlink(missing_ok=True)
+                for p in (out, out.parent / f".{out.stem}.render.json"):
+                    try:
+                        p.unlink(missing_ok=True)
+                    except OSError as exc:
+                        logger.warning(f"强制重生成：跳过清理 {p.name}：{exc}")
         ck(1, "生成脚本")
         script = self.step_script(
             topic, job, progress, context=context, plan=plan,
@@ -1069,6 +1081,11 @@ class Pipeline:
                 raise
             except Exception as exc:
                 en_warning = f"英文版生成失败：{exc}"
+                # 留完整堆栈，避免「只看到中文、却查不到英文为什么没出」的静默降级
+                logger.opt(exception=exc).warning(en_warning)
+            if bilingual and not video_en_path and not en_warning:
+                # 兜底：即使异常被吞或链路中途挂起后恢复，也必须给出明确提示
+                en_warning = "英文版未产出成片（链路未完成）"
                 logger.warning(en_warning)
             if self.english_fallback and video_en_path:
                 fallback_tip = (

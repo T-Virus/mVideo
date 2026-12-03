@@ -324,7 +324,10 @@ def build_srt(
         if limit > 0:
             end = min(end, limit)
         if end <= start:
-            continue
+            # 段的时间戳完全落在音频总长之外（异常缓存/外部 SRT）：钳到音频末尾的
+            # 极短窗口，交给 fixed 阶段并入上一条，文字绝不丢弃。
+            start = max(0.0, min(start, limit))
+            end = start + 0.001
         if single_line:
             pieces = _split_single_line(text, max_width, measure)
             width_of = measure or _display_len
@@ -352,13 +355,16 @@ def build_srt(
         if limit > 0:
             e = min(e, limit)
         if e <= s + 0.001:
-            # 时间不够也不能丢文字：并入上一条，而不是整条跳过
+            # 时间不够也不能丢文字：优先并入上一条；若这是第一条（没有可并入的
+            # 条目，例如整段音频短于 1ms 或 limit 把窗口全部截断），给一个最小
+            # 可见窗口保留该条，而不是 continue 丢字。
             if fixed:
                 ps, pe, pt = fixed[-1]
                 joiner = " " if pt and t and ord(pt[-1]) < 128 and ord(t[0]) < 128 else ""
                 tail_end = min(limit, pe + 0.02) if limit > 0 else pe + 0.02
                 fixed[-1] = (ps, max(pe, tail_end), pt + joiner + t)
-            continue
+                continue
+            e = s + 0.02
         fixed.append((s, e, t))
         prev_end = e
 

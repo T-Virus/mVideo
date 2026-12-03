@@ -22,7 +22,7 @@ from offline_client.tts import CosyVoiceClient  # noqa: E402
 from offline_client.media import copy_uploads  # noqa: E402
 from offline_client.pipeline import Pipeline  # noqa: E402
 from offline_client.task import ACTIVE_STATES, TaskController, TaskState  # noqa: E402
-from offline_client.utils import video_job_dir  # noqa: E402
+from offline_client.utils import stable_id, video_job_dir  # noqa: E402
 
 st.set_page_config(
     page_title="小视频工厂", page_icon="🎬", layout="centered",
@@ -154,6 +154,62 @@ button[kind="primary"]:active * { color: #FFFBEA !important; }
 .chip.time { background: #F0EFDF; color: #6B7355; }
 .caption-note { color: var(--muted); font-size: .84rem; }
 
+/* 作品库：一部作品一行，展开后直接并排显示视频；只有话题行可折叠 */
+.lib-head-mark, .lib-player-mark { display: none; }
+/* 折叠的话题行只有标题栏，收紧容器上下留白，避免空荡。
+   必须限定为「直接包含标题 horizontalBlock 的那一层」，否则标题列自身的
+   verticalBlock 也会被 :has() 命中，两列内边距不同就会错位。 */
+[data-testid="stVerticalBlock"]:has(
+  > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]:has(.lib-head-mark)
+):not(:has(.lib-player-mark)) {
+  padding: 6px 0 !important;
+  gap: 0 !important;
+}
+/* 标题行两列的 stVerticalBlock 自带约 31px 底部留白，会把行撑高且两列错位。
+   只压这两列的 verticalBlock，不动外层容器和其它区块。 */
+[data-testid="stHorizontalBlock"]:has(.lib-head-mark)
+  > [data-testid="stColumn"]
+  > [data-testid="stVerticalBlock"] {
+  padding: 0 !important;
+  gap: 0 !important;
+}
+[data-testid="stHorizontalBlock"]:has(.lib-head-mark) [data-testid="stButton"] button,
+[data-testid="stHorizontalBlock"]:has(.lib-head-mark) [data-testid="stButton"] button p {
+  text-align: left !important; justify-content: flex-start !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+/* 视频下方的语言 / 音色 / 容量，与删除按钮同一行垂直居中 */
+.lib-meta {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  margin: 0; min-height: 36px;
+}
+.lib-meta .lib-lang { font-size: .8rem; font-weight: 700; color: var(--brand-deep); }
+.lib-meta .lib-voice-inline {
+  font-size: .72rem; color: var(--muted); padding: 1px 7px;
+  border-radius: 999px; background: #F0EFDF;
+}
+.lib-meta .lib-size { font-size: .72rem; color: var(--muted); }
+/* 视频自适应所在列宽；有几个版本就分几列，不再压缩成缩略图 */
+div[data-testid="stVerticalBlock"]:has(.lib-player-mark) video {
+  display: block; width: 100% !important; max-width: 100% !important;
+  margin: 0 auto !important; border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(80,105,50,.14);
+}
+/* 视频下方删除按钮压缩尺寸，与文字同一行 */
+[data-testid="stHorizontalBlock"]:has(.lib-meta) [data-testid="stButton"] button {
+  min-height: 36px !important; font-size: .78rem !important; padding: 2px 4px !important;
+}
+
+/* 任务进度区：常驻区域，轮询只替换内容，不重建整页 */
+.task-live { padding: 2px 0 6px; }
+.task-live-head { display: flex; align-items: center; gap: 10px; }
+.task-live-head b { font-size: 1.02rem; color: var(--ink); }
+.task-live-stage {
+  margin-top: 10px; padding: 12px 14px; border-radius: 12px;
+  background: #EFF3E2; color: var(--brand-deep); font-size: .9rem; font-weight: 600;
+  min-height: 42px;
+}
+
 @media (max-width: 768px) {
   .block-container { padding: .9rem .7rem 2.5rem !important; }
   .app-hero { padding: 16px; gap: 12px; border-radius: 16px; }
@@ -165,6 +221,30 @@ button[kind="primary"]:active * { color: #FFFBEA !important; }
   [data-testid="stHorizontalBlock"] { flex-direction: column !important; gap: 4px !important; }
   [data-testid="stHorizontalBlock"] > div { width: 100% !important; min-width: 0 !important; }
   [data-testid="stButton"] button { min-height: 50px !important; }
+  /* 作品库例外：标题栏保持一行；视频卡片横向排开，超出可左右滑 */
+  [data-testid="stHorizontalBlock"]:has(.lib-head-mark),
+  [data-testid="stHorizontalBlock"]:has(.lib-player-mark) {
+    flex-direction: row !important; flex-wrap: nowrap !important; gap: 10px !important;
+  }
+  [data-testid="stHorizontalBlock"]:has(.lib-head-mark) > div {
+    width: auto !important; min-width: 0 !important; flex: 1 1 0 !important;
+  }
+  [data-testid="stHorizontalBlock"]:has(.lib-head-mark) > div:first-child { flex: 9 1 0 !important; }
+  [data-testid="stHorizontalBlock"]:has(.lib-player-mark) {
+    overflow-x: auto !important; padding-bottom: 4px;
+  }
+  [data-testid="stHorizontalBlock"]:has(.lib-player-mark) > div {
+    width: 240px !important; min-width: 240px !important; flex: 0 0 240px !important;
+  }
+  /* 视频下方的文字与删除按钮在手机端也保持同一行 */
+  [data-testid="stHorizontalBlock"]:has(.lib-meta) {
+    flex-direction: row !important; flex-wrap: nowrap !important; gap: 6px !important;
+  }
+  [data-testid="stHorizontalBlock"]:has(.lib-meta) > div {
+    width: auto !important; min-width: 0 !important;
+  }
+  [data-testid="stHorizontalBlock"]:has(.lib-meta) > div:first-child { flex: 3 1 0 !important; }
+  [data-testid="stHorizontalBlock"]:has(.lib-meta) > div:last-child { flex: 1 1 0 !important; }
 }
 </style>
 """
@@ -257,8 +337,28 @@ def _render_result(result) -> None:
     if result.bilingual and result.video_en:
         st.markdown('<span class="chip en">英文版</span>', unsafe_allow_html=True)
         st.video(result.video_en)
-    if result.engine.get("english_warning"):
-        st.warning(result.engine["english_warning"])
+    en_warning = str(result.engine.get("english_warning") or "")
+    if result.bilingual and not result.video_en:
+        # 双语任务只出中文时，不能让界面看起来「一切正常」
+        st.markdown(
+            '<div class="card" style="border-color:#E4CBAE;background:#FBF4E6">'
+            '<b style="color:#9A6338">⚠️ 英文版这次没生成</b><br>'
+            '中文版已经做好了。点下面的按钮只补做英文版，'
+            '中文脚本、素材和配音都会自动复用，不用重新等一遍。</div>',
+            unsafe_allow_html=True,
+        )
+        if en_warning:
+            st.caption(f"原因：{en_warning}")
+        if st.button(
+            "🔁 补做英文版", key="result_fix_en",
+            type="primary", use_container_width=True,
+        ):
+            if _controller().rerun():
+                st.rerun()
+            else:
+                st.error("现在没法重跑，请先等当前任务结束。")
+    elif en_warning:
+        st.warning(en_warning)
 
     c1, c2, c3 = st.columns(3)
     c1.metric("视频时长", f"{result.duration}s")
@@ -295,29 +395,47 @@ def _render_result(result) -> None:
         st.rerun()
 
 
+@st.fragment(run_every=1.0)
+def _render_active_task(ctrl: TaskController, key_prefix: str) -> None:
+    """任务进度区：由 Streamlit 定时重跑本片段，不重跑整页，界面不闪。
+
+    注意：片段内不能用 st.rerun(scope="fragment")（整页运行期间会抛
+    StreamlitInvalidLayoutContextError），也不能用不带 scope 的 st.rerun()
+    （默认 scope="app"，会整页刷新）。定时刷新交给 run_every。
+    """
+    s = ctrl.status
+    elapsed = max(0, int(time.time() - s.started_at)) if s.started_at else 0
+    import html
+    topic = html.escape(str(s.topic or "新视频"))
+    stage = html.escape(str(s.message or "准备中……"))
+    st.markdown(
+        f'<div class="task-live"><div class="task-live-head">'
+        f'<b>正在制作：{topic}</b>'
+        f'<span class="chip time">已用 {elapsed} 秒</span></div>'
+        f'<div class="task-live-stage">{stage}</div></div>',
+        unsafe_allow_html=True,
+    )
+    st.progress(s.progress, text=f"完成 {int(s.progress * 100)}%")
+    c1, c2 = st.columns(2)
+    if c1.button("⏸ 先停一停", key=f"{key_prefix}_stop", use_container_width=True):
+        ctrl.stop()
+    if c2.button("⏹ 取消任务", key=f"{key_prefix}_cancel", use_container_width=True):
+        ctrl.cancel()
+    # 状态真正流转时，整页重跑一次以切换到结果 / 暂停 / 取消 / 失败面板。
+    # st.rerun() 默认 scope="app"，在片段内调用是合法且必要的。
+    if ctrl.status.state not in ACTIVE_STATES:
+        st.rerun()
+
+
 def _render_task_panel(
     ctrl: TaskController, result_renderer=None, *, key_prefix: str = "task",
 ) -> None:
-    """展示任务状态；活动任务自动刷新。"""
+    """展示任务状态；活动任务用片段刷新，只有状态流转时才整页切换。"""
     s = ctrl.status
     if s.state in ACTIVE_STATES:
-        st.markdown(
-            f'<div class="card"><b>正在制作：{s.topic or "新视频"}</b>'
-            f'<span class="chip time" style="margin-left:10px">已用 {max(0, int(time.time() - s.started_at)) if s.started_at else 0} 秒</span></div>',
-            unsafe_allow_html=True,
-        )
-        st.progress(s.progress, text=s.message or "准备中……")
-        c1, c2 = st.columns(2)
-        if c1.button("⏸ 先停一停", key=f"{key_prefix}_stop", use_container_width=True):
-            ctrl.stop()
-            st.rerun()
-        if c2.button("⏹ 取消任务", key=f"{key_prefix}_cancel", use_container_width=True):
-            ctrl.cancel()
-            st.rerun()
-        # 音色探测已有 TTL 缓存，这里只降轮询频率
-        time.sleep(1.5)
-        st.rerun()
-    elif s.state == TaskState.COMPLETED:
+        _render_active_task(ctrl, key_prefix)
+        return
+    if s.state == TaskState.COMPLETED:
         result_renderer(s.result) if result_renderer else _render_result(s.result)
     elif s.state in (TaskState.STOPPED, TaskState.CANCELLED):
         st.warning(
@@ -560,6 +678,69 @@ def _delete_video(path: Path, cache_dir: Path | None = None) -> None:
         st.error(f"删除失败：{exc}")
 
 
+# 作品库「一行多张」：语言槽位按产品规划固定 5 种；同一语言的不同音色、以及未来新增语言，
+# 都会自动追加成更多卡片并按 LIB_COLUMNS 换行，界面不用再改。
+# 成片命名约定：{标题}[_{语言码}][_{音色}].mp4
+#   主题.mp4 / 主题_en.mp4 / 主题_ja.mp4 / 主题_ko.mp4 / 主题_yue.mp4
+#   主题_en_female.mp4 / 主题_zh_中文男.mp4（同一语言多个音色并列展示）
+LIB_COLUMNS = 5
+LIB_LANGS: tuple[tuple[str, str], ...] = (
+    ("zh", "中文版"),
+    ("en", "英文版"),
+    ("ja", "日语版"),
+    ("ko", "韩语版"),
+    ("yue", "粤语版"),
+)
+LIB_CODES = {code for code, _ in LIB_LANGS}
+LIB_LABELS: dict[str, str] = dict(LIB_LANGS)
+
+
+def _is_lang_code(text: str) -> bool:
+    """已知语言码，或 2~3 位小写 ASCII（给未来新语言留的扩展位）。"""
+    return bool(text) and (
+        text in LIB_CODES
+        or (text.isascii() and text.isalpha() and text.islower() and 2 <= len(text) <= 3)
+    )
+
+
+def _split_lang(stem: str) -> tuple[str, str, str]:
+    """把成片名拆成 (作品标题, 语言码, 音色名)。
+
+    从右往左识别：最后一段是语言码 → 无音色；倒数第二段是语言码 → 最后一段是音色。
+    中文标题自带下划线、后缀又不是语言码时，整串都算标题，兼容旧产物。
+    """
+    parts = stem.split("_")
+    if len(parts) >= 2 and _is_lang_code(parts[-1]):
+        return "_".join(parts[:-1]), parts[-1], ""
+    if len(parts) >= 3 and _is_lang_code(parts[-2]):
+        return "_".join(parts[:-2]), parts[-2], parts[-1]
+    return stem, "zh", ""
+
+
+def _slot_key(code: str, voice: str) -> str:
+    """同一语言多个音色时，给每张卡片一个稳定且唯一的标识。"""
+    return f"{code}_{stable_id(voice)[:6]}" if voice else f"{code}_default"
+
+
+def _lib_card(sid: str, slot: str, label: str, item: tuple[Path, str]) -> None:
+    """直接展示视频；语言 / 音色 / 容量与删除按钮在视频下方同一行。"""
+    path, voice = item
+    size = path.stat().st_size / 1024 / 1024
+    st.markdown('<div class="lib-player-mark"></div>', unsafe_allow_html=True)
+    st.video(str(path))
+    meta = f'<span class="lib-lang">{label}</span>'
+    if voice:
+        meta += f'<span class="lib-voice-inline">{voice}</span>'
+    meta += f'<span class="lib-size">{size:.1f} MB</span>'
+    meta_col, del_col = st.columns([3, 1])
+    with meta_col:
+        st.markdown(f'<div class="lib-meta">{meta}</div>', unsafe_allow_html=True)
+    with del_col:
+        if st.button("🗑 删除", key=f"del_{slot}_{sid}", use_container_width=True):
+            _delete_video(path)
+            st.rerun()
+
+
 def page_library() -> None:
     _hero("我的作品", "所有做好的视频都在这里，点开就能看。")
     out_dir = cfg.path_for("output")
@@ -577,41 +758,67 @@ def page_library() -> None:
             _goto("✨ 创作")
         return
 
-    pairs: dict[str, dict[str, Path]] = {}
+    # title -> 语言码 -> [(成片, 音色)]；同一语言可挂多个音色版本
+    pairs: dict[str, dict[str, list[tuple[Path, str]]]] = {}
     for p in videos:
-        name = p.stem[:-3] if p.stem.endswith("_en") else p.stem
-        pairs.setdefault(name, {})["en" if p.stem.endswith("_en") else "zh"] = p
+        title, code, voice = _split_lang(p.stem)
+        pairs.setdefault(title, {}).setdefault(code, []).append((p, voice))
     ordered = sorted(pairs.items(), key=lambda kv: max(
-        v.stat().st_mtime for v in kv[1].values()
+        p.stat().st_mtime for versions in kv[1].values() for p, _ in versions
     ), reverse=True)
 
-    st.caption(f"共 {len(ordered)} 部作品，按最近制作时间排序")
+    st.caption(f"共 {len(ordered)} 部作品 · 点标题展开/收起")
+    if "lib_open" not in st.session_state:
+        st.session_state["lib_open"] = {}
+    open_map: dict[str, bool] = st.session_state["lib_open"]
+
     for title, slots in ordered:
-        newest = max(v.stat().st_mtime for v in slots.values())
+        sid = stable_id(title)
+        newest = max(p.stat().st_mtime for versions in slots.values() for p, _ in versions)
+        time_text = datetime.fromtimestamp(newest).strftime("%m-%d %H:%M")
+        count = sum(len(v) for v in slots.values())
         with st.container(border=True):
-            st.markdown(
-                f"**{title}** &nbsp; <span class='chip time'>{datetime.fromtimestamp(newest):%m-%d %H:%M}</span>",
-                unsafe_allow_html=True,
-            )
-            for lang, label in (("zh", "中文版"), ("en", "英文版")):
-                p = slots.get(lang)
-                if not p:
+            head_l, head_r = st.columns([9, 1])
+            is_open = bool(open_map.get(title, True))
+            with head_l:
+                if st.button(
+                    f"{'▾' if is_open else '▸'}   {title}   ·   {time_text}   ·   {count} 个版本",
+                    key=f"lib_toggle_{sid}", use_container_width=True,
+                ):
+                    open_map[title] = not is_open
+                    st.rerun()
+                st.markdown('<div class="lib-head-mark"></div>', unsafe_allow_html=True)
+            with head_r:
+                if st.button("🗑", key=f"del_all_{sid}", help="删除整部作品",
+                             use_container_width=True):
+                    for versions in slots.values():
+                        for p, _ in versions:
+                            _delete_video(p)
+                    st.rerun()
+
+            if not is_open:
+                continue
+
+            # 只展示实际存在的版本：有几个显示几个，缺的既不占位也不挤压
+            items: list[tuple[str, str, tuple[Path, str]]] = []
+            for code, label in LIB_LANGS:
+                for p, voice in sorted(slots.get(code, []), key=lambda x: x[0].stat().st_mtime):
+                    items.append((_slot_key(code, voice), label, (p, voice)))
+            for code, versions in slots.items():
+                if code in LIB_CODES:
                     continue
-                st.markdown(
-                    f'<span class="chip{" en" if lang == "en" else ""}">{label}</span>',
-                    unsafe_allow_html=True,
-                )
-                st.video(str(p))
-                c1, c2 = st.columns([3, 1])
-                c1.caption(f"{p.stat().st_size / 1024 / 1024:.1f} MB · {p.name}")
-                if c2.button("🗑 删除", key=f"del_{lang}_{title}", use_container_width=True):
-                    _delete_video(p)
-                    st.rerun()
-            with st.popover("⋯ 更多操作", key=f"more_{title}"):
-                if st.button("删除整部作品", key=f"del_all_{title}", use_container_width=True):
-                    for p in slots.values():
-                        _delete_video(p)
-                    st.rerun()
+                label = LIB_LABELS.get(code, f"{code.upper()} 版")
+                for p, voice in sorted(versions, key=lambda x: x[0].stat().st_mtime):
+                    items.append((_slot_key(code, voice), label, (p, voice)))
+
+            # 这一行有几个版本就分几列；超过 LIB_COLUMNS 才换行，末尾不留空列
+            for start in range(0, len(items), LIB_COLUMNS):
+                row_items = items[start:start + LIB_COLUMNS]
+                row = st.columns(len(row_items))
+                for i, (slot, label, item) in enumerate(row_items):
+                    with row[i]:
+                        with st.container(border=True):
+                            _lib_card(sid, slot, label, item)
 
 
 # ---------------------------------------------------------------- 体检页
@@ -684,8 +891,10 @@ def page_status() -> None:
         st.markdown("""
 - **找不到豆包窗口**：先打开并登录豆包桌面版，生成期间不要动鼠标。
 - **配音引擎没准备好**：点上面的「初始化环境」，只需要一次（首次约 2.5GB）。
-- **图片下载按钮点不中**：先让豆包生成一张图，运行
-  `.venv-cosy\\Scripts\\python.exe main.py calibrate-image-download`，按提示校准。
+- **复制 / 下载按钮点不中**：先让豆包生成一条回复和一张图，运行
+  `.venv-cosy\\Scripts\\python.exe main.py calibrate-buttons`，按提示把鼠标依次停在
+  回复正文、复制按钮、图片中心、下载按钮上；模板会自动保存，之后由视觉定位精确点击。
+  校准后仍点不中时，查看 `storage/cache/copy_fail_*.png` 现场截图。
 - **只想先看效果**：创作页「更多设置」里勾选「先看看效果」。
 """)
 
