@@ -14,6 +14,8 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any, Callable
 
+from loguru import logger
+
 
 class TaskState(str, Enum):
     IDLE = "idle"
@@ -233,6 +235,11 @@ class TaskController:
                     self._status.finished_at = time.time()
             return
         except Exception as exc:
+            # 失败必须留下堆栈，否则 P2 的日志文件只有一行错误、无法定位根因
+            logger.opt(exception=(type(exc), exc, exc.__traceback__)).error(
+                f"任务失败：topic={self._status.topic!r} job_id={self._status.job_id} "
+                f"step={self._status.step}/{self._status.total_steps} -> {exc}"
+            )
             with self._lock:
                 if token == self._fn_counter:
                     self._status.state = TaskState.FAILED

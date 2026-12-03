@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import json
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,7 +13,22 @@ from pathlib import Path
 from loguru import logger
 
 from .config import Config, ffmpeg_exe
-from .utils import probe_duration, run_cmd
+from .utils import probe_duration, run_cmd, stable_id
+
+
+def render_signature(cfg: Config) -> str:
+    """渲染配置指纹：任何影响画面的配置变化都必须让成片缓存失效。"""
+    keys = {
+        "width": int(cfg.get("video", "width", 1080) or 1080),
+        "height": int(cfg.get("video", "height", 1920) or 1920),
+        "fps": int(cfg.get("video", "fps", 25) or 25),
+        "max_clip_seconds": float(cfg.get("video", "max_clip_seconds", 6) or 6),
+        "subtitle_font": str(cfg.get("video", "subtitle_font", "Microsoft YaHei") or ""),
+        "subtitle_font_en": str(cfg.get("video", "subtitle_font_en", "") or ""),
+        "subtitle_font_size": int(cfg.get("video", "subtitle_font_size", 48) or 48),
+        "burn_subtitle": bool(cfg.get("video", "burn_subtitle", True)),
+    }
+    return stable_id(json.dumps(keys, ensure_ascii=False, sort_keys=True))
 
 
 @dataclass
@@ -149,11 +165,29 @@ def _ass_time(sec: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{ms // 10:02d}"
 
 
+def _ass_escape(text: str) -> str:
+    """ASS 事件文本转义：先转义反斜杠，再中和 override 花括号。
+
+    顺序不能反：先花括号再反斜杠会把新插入的 \\N 二次转义。
+    """
+    return (
+        text.replace("\\", "\\\\")
+        .replace("{", "(")
+        .replace("}", ")")
+    )
+
+
+def _caption_is_english(text: str) -> bool:
+    letters = [c for c in text if c.isalpha()]
+    return bool(letters) and sum(ord(c) < 128 for c in letters) / len(letters) > 0.7
+
+
 def _srt_to_ass(srt: Path, ass: Path, cfg: Config, width: int, height: int) -> Path:
-    """把 SRT 转成 ASS，并显式声明 PlayRes，让 FontSize 按目标像素生效。"""
+    """把 SRT 转成 ASS，显式声明 PlayRes；英文字幕按配置切换字体。"""
     import re
 
     font = str(cfg.get("video", "subtitle_font", "Microsoft YaHei"))
+    font_en = str(cfg.get("video", "subtitle_font_en", "") or "").strip()
     size = int(cfg.get("video", "subtitle_font_size", 13) or 13)
     margin_v = int(height * 0.08)
     header = (
@@ -181,8 +215,12 @@ def _srt_to_ass(srt: Path, ass: Path, cfg: Config, width: int, height: int) -> P
         g = [int(x) for x in m.groups()]
         start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
         end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
-        caption = "\\N".join(ln.strip() for ln in lines[2:])
-        caption = caption.replace("{", "(").replace("}", ")")
+        captions = [ln.strip() for ln in lines[2:]]
+        caption = "\\N".join(_ass_escape(ln) for ln in captions)
+        # libass/fontconfig 在字体缺失时自动回退；英文条目显式指定西文字体，
+        # 避免用中文字体渲染英文时的字距/字形异常。
+        if font_en and font_en != font and _caption_is_english(" ".join(captions)):
+            caption = "{\\fn" + font_en + "}" + caption
         events.append(
             f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},Default,,0,0,0,,{caption}"
         )
@@ -224,6 +262,24 @@ def burn_subtitles(video: Path, srt: Path, out: Path, cfg: Config) -> Path:
     return out
 
 
+def validate_av_drift(silent_duration: float, voice_duration: float, cfg: Config) -> float:
+    """画面与配音时长偏差超过阈值时直接失败，不输出音画错位的成片。"""
+    drift = abs(float(silent_duration) - float(voice_duration))
+    limit = float(cfg.get("video", "max_av_drift_seconds", 0.5) or 0.5)
+    if drift > limit:
+        raise RuntimeError(
+            f"画面 {silent_duration:.2f}s 与配音 {voice_duration:.2f}s 偏差 "
+            f"{drift:.2f}s，超过允许上限 {limit:.2f}s；已中止合成，避免输出音画错位的成片。"
+            f"可在 [video].max_av_drift_seconds 调整阈值。"
+        )
+    if drift > limit * 0.5:
+        logger.warning(
+            f"画面 {silent_duration:.2f}s 与配音 {voice_duration:.2f}s 偏差 "
+            f"{drift:.2f}s，仍在允许范围内"
+        )
+    return drift
+
+
 def compose(
     assets: list[dict],
     weights: list[float],
@@ -247,11 +303,11 @@ def compose(
         clips.append(build_clip(shot, i, workdir, cfg))
     silent = concat_clips(clips, workdir / "silent.mp4", workdir)
     silent_duration = probe_duration(silent)
-    if abs(silent_duration - voice_duration) > 0.5:
-        logger.warning(
-            f"画面时长 {silent_duration:.1f}s 与配音 {voice_duration:.1f}s 偏差 "
-            f"{abs(silent_duration - voice_duration):.1f}s，按配音时长截断"
-        )
+    try:
+        validate_av_drift(silent_duration, voice_duration, cfg)
+    except RuntimeError:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
     voiced = mux_audio(silent, voice_path, workdir / "voiced.mp4", voice_duration)
 
     burn = bool(cfg.get("video", "burn_subtitle", True))

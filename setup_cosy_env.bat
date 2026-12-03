@@ -30,11 +30,28 @@ uv pip install --python .venv-cosy\Scripts\python.exe "setuptools==68.2.2" wheel
 uv pip install --no-build-isolation --index-strategy unsafe-best-match --python .venv-cosy\Scripts\python.exe -r CosyVoice\requirements.txt
 
 if errorlevel 1 (
-    echo [WARN] Some packages may have failed to install.
+    echo [WARN] Some CosyVoice packages may have failed to install.
     pause
     exit /b 1
 )
 
 echo.
-echo Done.
+echo Installing client dependencies (requirements.txt) ...
+uv pip install --python .venv-cosy\Scripts\python.exe -r requirements.txt
+
+if errorlevel 1 (
+    echo [ERROR] Client dependencies failed to install.
+    pause
+    exit /b 1
+)
+
+.venv-cosy\Scripts\python.exe -c "import streamlit, loguru, toml, requests, PIL, imageio_ffmpeg, pyautogui, pyperclip; print('[OK] Client dependencies verified')"
+if errorlevel 1 (
+    echo [ERROR] Client dependencies are still incomplete after installation.
+    pause
+    exit /b 1
+)
+
+echo.
+echo Done. Now run: 启动客户端.bat
 pause

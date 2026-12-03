@@ -11,6 +11,7 @@ import ctypes
 import json
 import shutil
 import time
+import uuid
 from contextlib import contextmanager
 from ctypes import wintypes
 from datetime import datetime
@@ -79,6 +80,12 @@ def extract_json(
             len(json.dumps(obj, ensure_ascii=False)),
         )
 
+    if validator:
+        valid = [obj for obj in candidates if validator(obj)]
+        if valid:
+            # 整页剪贴板里最靠后的合规对象才是本次回复。
+            # 按"最大"挑会误选 prompt 里的 JSON 模板或历史对话内容。
+            return valid[-1]
     return max(candidates, key=score)
 
 
@@ -115,6 +122,27 @@ def looks_like_result(data: dict[str, Any]) -> bool:
             ):
                 return False
     return True
+
+
+def script_lang_ratio(data: dict[str, Any], lang: str) -> float:
+    """口播正文+分镜字幕里目标语言占比，用来拦截豆包把英文结果当中文脚本返回。"""
+    parts = [str(data.get("script") or "")]
+    parts += [str(s.get("caption") or "") for s in data.get("storyboard", []) if isinstance(s, dict)]
+    text = " ".join(parts)
+    cjk = sum(1 for c in text if "\u4e00" <= c <= "\u9fff")
+    latin = sum(1 for c in text if c.isalpha() and ord(c) < 128)
+    total = cjk + latin
+    if not total:
+        return 0.0
+    return cjk / total if lang == "zh" else latin / total
+
+
+def looks_like_zh_script(data: dict[str, Any]) -> bool:
+    return looks_like_result(data) and script_lang_ratio(data, "zh") >= 0.7
+
+
+def looks_like_en_script(data: dict[str, Any]) -> bool:
+    return looks_like_result(data) and script_lang_ratio(data, "en") >= 0.7
 
 
 class DoubaoDesktop:
@@ -396,7 +424,8 @@ class DoubaoDesktop:
             time.sleep(0.35)
 
     def _grab_reply(
-        self, sentinel: str, validator: Callable[[dict[str, Any]], bool] | None = None
+        self, sentinel: str, validator: Callable[[dict[str, Any]], bool] | None = None,
+        prompt_hint: str = "",
     ) -> dict[str, Any] | None:
         """先点复制图标，失败则点正文 Ctrl+A/Ctrl+C。"""
         for mode in ("copy", "select"):
@@ -417,10 +446,14 @@ class DoubaoDesktop:
                     self._pg.hotkey("ctrl", "c")
                     time.sleep(0.4)
                 raw = self._pc.paste()
-                if raw.strip() and raw.strip() != sentinel:
-                    data = extract_json(raw, validator=validator)
-                    if validator is None or validator(data):
-                        return data
+                if not raw.strip() or raw.strip() == sentinel:
+                    continue
+                if prompt_hint and prompt_hint in raw:
+                    # 复制到的是输入框里的 prompt（内含待翻译的中文脚本），不是回复
+                    continue
+                data = extract_json(raw, validator=validator)
+                if validator is None or validator(data):
+                    return data
             except Exception:
                 continue
         return None
@@ -458,7 +491,8 @@ class DoubaoDesktop:
                         if controller:
                             controller.probe()
                         data = self._grab_reply(
-                            f"__sentinel_{attempt}_{int(time.time())}__", validator=check
+                            f"__sentinel_{attempt}_{int(time.time())}__",
+                            validator=check, prompt_hint=prompt[:80],
                         )
                         if data:
                             return data
@@ -470,10 +504,13 @@ class DoubaoDesktop:
                     logger.warning(f"豆包获取{label}失败（第 {attempt} 次）：{exc}")
             raise DoubaoError(f"获取{label}失败：{last_error}")
 
-    def generate_script(self, prompt: str, wait_seconds: float | None = None) -> dict[str, Any]:
-        """向豆包发送 prompt 并取回脚本 JSON。"""
+    def generate_script(
+        self, prompt: str, wait_seconds: float | None = None, language: str = "zh"
+    ) -> dict[str, Any]:
+        """向豆包发送 prompt 并取回脚本 JSON；按目标语言校验，防止取回上一次的结果。"""
+        validator = looks_like_en_script if language == "en" else looks_like_zh_script
         return self.ask_json(
-            prompt, validator=looks_like_result,
+            prompt, validator=validator,
             wait_seconds=wait_seconds or self.script_wait, label="脚本",
         )
 
@@ -622,9 +659,12 @@ class DoubaoDesktop:
         name = f"{slug(src.stem, 16)}-{stamp}{src.suffix.lower()}"
         dest = dest_dir / name
         n = 1
-        while dest.exists():
+        while dest.exists() and n < 100:
             dest = dest_dir / f"{slug(src.stem, 16)}-{stamp}-{n}{src.suffix.lower()}"
             n += 1
+        if dest.exists():
+            # 同一秒内撞名超过 99 次说明有异常重试，直接用随机后缀收尾而不是死循环
+            dest = dest_dir / f"{slug(src.stem, 16)}-{stamp}-{uuid.uuid4().hex[:8]}{src.suffix.lower()}"
         shutil.copy2(src, dest)
         logger.info(f"素材入库：{dest.name}（{dest.stat().st_size // 1024} KB）")
         return {
@@ -666,6 +706,8 @@ class DoubaoDesktop:
                     )
                     asset = self._import(downloaded, "storyboard")
                     asset["scene"] = shot.get("scene", i)
+                    # 溯源：把真正发给豆包的出图提示词随素材一起落盘
+                    asset["prompt"] = prompt
                     results.append(asset)
                 except Exception as exc:
                     logger.warning(f"第 {i} 个分镜素材生成失败：{exc}")

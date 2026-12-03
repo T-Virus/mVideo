@@ -14,6 +14,7 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,7 @@ import requests
 from loguru import logger
 
 from .config import Config, ffmpeg_exe
-from .utils import probe_duration, run_cmd
+from .utils import probe_duration, run_cmd, stable_id
 
 _SENT_END = "。！？!?；;…\n"
 _SENT_SOFT = "，,、"
@@ -50,6 +51,63 @@ VOICE_PITCH_SHIFT: dict[str, float] = {
     "中文男": 0.72, "英文男": 0.72, "English Male": 0.72,
     "日语男": 0.75,
 }
+
+
+@lru_cache(maxsize=1)
+def ffmpeg_supports_rubberband() -> bool:
+    """探测 FFmpeg 是否编译了 librubberband（phase vocoder 变调不变速）。"""
+    try:
+        proc = run_cmd([ffmpeg_exe(), "-hide_banner", "-filters"], check=False, timeout=60)
+    except Exception as exc:
+        logger.warning(f"探测 rubberband 滤镜失败，按不可用处理：{exc}")
+        return False
+    text = f" {proc.stderr or ''} {proc.stdout or ''} "
+    return " rubberband " in text.lower().replace("\n", " ")
+
+
+def pitch_filter(shift: float, volume: float = 1.0, method: str = "auto") -> tuple[str, str]:
+    """构造音量/降调音频滤镜，返回 (afilter, 实际算法)。
+
+    rubberband 用 phase vocoder 改变基频而保持时长与共振峰，音质明显优于
+    asetrate+atempo（后者会同时拉伸频谱，产生芯片音）。未编译时明确告警再回退。
+    """
+    af = f"volume={volume}"
+    if shift >= 1.0 or method == "off":
+        return af, "none"
+    if method == "rubberband" or (method == "auto" and ffmpeg_supports_rubberband()):
+        return f"{af},rubberband=pitch={shift:.3f}:tempo=1.0", "rubberband"
+    if method == "asetrate":
+        return (
+            f"{af},asetrate=44100*{shift},aresample=44100,atempo={1 / shift:.3f}",
+            "asetrate",
+        )
+    logger.warning(
+        "当前 FFmpeg 未编译 librubberband，男声降调回退 asetrate+atempo（可能出现芯片音）。"
+        "如需高质量变调，请换用带 librubberband 的 FFmpeg 构建。"
+    )
+    return (
+        f"{af},asetrate=44100*{shift},aresample=44100,atempo={1 / shift:.3f}",
+        "asetrate",
+    )
+
+# Streamlit 任务面板每轮刷新都会重建客户端，音色探测在模块级缓存，
+# 避免高频重跑时持续打 CosyVoice 的 /openapi.json、/config 等接口。
+_VOICE_CACHE_TTL = 300.0
+_voice_cache: dict[tuple[str, str], tuple[float, list[str]]] = {}
+
+
+def _voice_cache_get(key: tuple[str, str]) -> list[str] | None:
+    hit = _voice_cache.get(key)
+    if not hit:
+        return None
+    if time.time() - hit[0] > _VOICE_CACHE_TTL:
+        _voice_cache.pop(key, None)
+        return None
+    return list(hit[1])
+
+
+def _voice_cache_put(key: tuple[str, str], voices: list[str]) -> None:
+    _voice_cache[key] = (time.time(), list(voices))
 
 
 @dataclass
@@ -230,6 +288,16 @@ class CosyVoiceClient:
 
     # ------------------------------------------------ 音色
     def list_voices(self) -> list[str]:
+        """音色列表带 5 分钟 TTL；面板高频重跑不会反复探测服务。"""
+        key = (self.base, str(self.cfg.get("cosyvoice", "speaker", "") or ""))
+        cached = _voice_cache_get(key)
+        if cached is not None:
+            return cached
+        voices = self._probe_voices()
+        _voice_cache_put(key, voices)
+        return voices
+
+    def _probe_voices(self) -> list[str]:
         """从 CosyVoice 服务读可用音色；失败时用配置/内置列表兜底。"""
         static = [
             "中文女", "中文男", "英文女", "英文男",
@@ -410,13 +478,40 @@ class CosyVoiceClient:
             return "自然语言控制", VOICE_INSTRUCTS[wanted]
         return raw_mode, instruct
 
+    def _prompt_ref(self) -> str:
+        """参考音频指纹：路径+大小+mtime，内容变化必然改变指纹。"""
+        raw = str(self.cfg.get("cosyvoice", "prompt_wav", "") or "").strip()
+        if not raw:
+            return ""
+        path = Path(raw).expanduser()
+        if not path.is_file():
+            return f"{raw}|missing"
+        st = path.stat()
+        return f"{raw}|{st.st_size}|{int(st.st_mtime)}"
+
     def voice_signature(self, speaker: str = "") -> str:
-        """实际合成配置的指纹；写入配音缓存，配置变化时强制重合成。"""
-        if self.mock:
-            return "mock"
+        """实际合成配置指纹：任一影响音频的参数变化都必须重合成。
+
+        覆盖推理参数（speed/seed/参考音频）、后处理（volume/pitch）和音色指令，
+        旧版只含 mode|instruct|pitch，改语速/音量后仍会复用旧音频。
+        """
         mode, instruct = self._effective_voice(speaker)
         wanted = self._speaker(speaker)
-        return f"{mode}|{instruct}|pitch={VOICE_PITCH_SHIFT.get(wanted, 1.0)}"
+        payload = {
+            "mock": bool(self.mock),
+            "speaker": wanted,
+            "mode": mode,
+            "instruct": instruct,
+            "pitch": float(VOICE_PITCH_SHIFT.get(wanted, 1.0)),
+            "pitch_method": str(self.cfg.get("cosyvoice", "pitch_method", "auto") or "auto"),
+            "speed": float(self.cfg.get("cosyvoice", "speed", 1.0) or 1.0),
+            "volume": float(self.cfg.get("cosyvoice", "volume", 1.0) or 1.0),
+            "prompt_text": str(self.cfg.get("cosyvoice", "prompt_text", "") or ""),
+            "prompt_wav": self._prompt_ref(),
+            "seed": int(self.cfg.get("cosyvoice", "seed", 0) or 0),
+            "base_url": self.base,
+        }
+        return "v2:" + stable_id(json.dumps(payload, ensure_ascii=False, sort_keys=True))
 
     def _gradio_args(self, text: str, speaker: str = "") -> list[Any]:
         """按 webui.py 的 generate_audio 参数顺序构造 10 个入参。"""
@@ -492,12 +587,24 @@ class CosyVoiceClient:
                 url = value.get("url")
                 if url and str(url).startswith("http"):
                     try:
-                        return requests.get(str(url), timeout=60).content
-                    except Exception:
-                        pass
+                        return self._fetch_audio_url(str(url))
+                    except Exception as exc:
+                        logger.warning(f"音频地址不可用，尝试下一个候选：{exc}")
             elif isinstance(value, str) and Path(value).is_file():
                 return Path(value).read_bytes()
         return None
+
+    @staticmethod
+    def _fetch_audio_url(url: str) -> bytes:
+        """下载音频并校验状态码/内容类型，避免把 404 页面当成音频写入。"""
+        resp = requests.get(url, timeout=60)
+        resp.raise_for_status()
+        ctype = (resp.headers.get("Content-Type") or "").lower()
+        if "html" in ctype or "json" in ctype:
+            raise TTSError(f"音频地址返回非音频内容（Content-Type={ctype or '未声明'}）")
+        if len(resp.content) < 256:
+            raise TTSError(f"音频内容异常短（{len(resp.content)} bytes），拒绝写入")
+        return resp.content
 
     @staticmethod
     def _audio_bytes(r: requests.Response) -> bytes:
@@ -513,7 +620,7 @@ class CosyVoiceClient:
                 v = data.get(k)
                 if isinstance(v, str) and v:
                     if v.startswith("http"):
-                        return requests.get(v, timeout=60).content
+                        return CosyVoiceClient._fetch_audio_url(v)
                     if Path(v).is_file():
                         return Path(v).read_bytes()
             for v in data.values():
@@ -571,10 +678,10 @@ class CosyVoiceClient:
                     wanted = self._speaker(speaker)
                     shift = float(VOICE_PITCH_SHIFT.get(wanted, 1.0))
                     vol = str(self.cfg.get("cosyvoice", "volume", 1.0) or 1.0)
-                    afilter = f"volume={vol}"
-                    if shift < 1.0:
-                        # asetrate 降调 + atempo 补偿时长，避免男声变慢
-                        afilter += f",asetrate=44100*{shift},aresample=44100,atempo={1 / shift:.3f}"
+                    method = str(self.cfg.get("cosyvoice", "pitch_method", "auto") or "auto")
+                    afilter, used = pitch_filter(shift, vol, method)
+                    if used == "rubberband" and i == 1:
+                        logger.info(f"男声降调：rubberband phase vocoder（pitch={shift}）")
                     run_cmd([
                         ffmpeg_exe(), "-y", "-i", str(src),
                         "-af", afilter,

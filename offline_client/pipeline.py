@@ -9,6 +9,7 @@ import json
 import re
 import time
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
@@ -16,23 +17,151 @@ from loguru import logger
 
 from . import compose, subtitle
 from .config import Config
-from .content_types import resolve as resolve_content_type, script_chars
+from .content_types import resolve as resolve_content_type
 from .cosyvoice_service import CosyVoiceService
 from .doubao import DoubaoDesktop, extract_json, has_template_markers, looks_like_result
 from .media import cleanup_normalized, files_signature, normalize_files
 from .task import TaskCancelled, TaskController, TaskStopped
 from .tts import CosyVoiceClient
-from .utils import probe_duration, slug, stable_id
+from .utils import (
+    JobLock, atomic_write_text, file_fingerprint, job_log, probe_duration,
+    read_json, slug, stable_id, write_json_atomic,
+)
 
 Progress = Callable[[int, int, str], None]
+
+
+def script_signature(
+    topic: str, context: str, plan: dict[str, Any],
+    asset_keywords: str, style: str,
+) -> str:
+    """脚本生成参数指纹：任何一个影响内容的输入变化都必须让缓存失效。"""
+    payload = {
+        "topic": str(topic or "").strip(),
+        "context": re.sub(r"\s+", " ", str(context or "")).strip(),
+        "asset_keywords": re.sub(r"\s+", " ", str(asset_keywords or "")).strip(),
+        "content_type": str(plan.get("label") or ""),
+        "logic": str(plan.get("logic") or ""),
+        "duration": int(plan.get("duration") or 0),
+        "shots": int(plan.get("shots") or 0),
+        "style": str(style or ""),
+    }
+    return stable_id(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+
+
+def script_content_signature(script: dict[str, Any]) -> str:
+    """脚本内容指纹：素材按分镜生成，脚本一变素材就不能复用。"""
+    payload = {
+        "script": str(script.get("script") or ""),
+        "storyboard": [
+            {
+                "shot": str(s.get("shot") or ""),
+                "description": str(s.get("description") or ""),
+                "asset_keyword": str(s.get("asset_keyword") or ""),
+                "caption": str(s.get("caption") or ""),
+            }
+            for s in script.get("storyboard", []) if isinstance(s, dict)
+        ],
+    }
+    return stable_id(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+
+
+# 素材合规：只接受可解码的图片/视频，避免损坏文件或伪装文件进入合成链路
+ASSET_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".mp4", ".mov", ".m4v"}
+VIDEO_EXTS = {".mp4", ".mov", ".m4v"}
+
+
+def _asset_media_checks(path: Path, ext: str, min_px: int) -> list[str]:
+    """实际打开一次文件：图片验尺寸/可解码，视频验时长。"""
+    reasons: list[str] = []
+    try:
+        if ext in VIDEO_EXTS:
+            if probe_duration(path) <= 0.1:
+                reasons.append("视频时长无效或无法解码")
+        else:
+            from PIL import Image
+
+            with Image.open(path) as im:
+                im.verify()
+            with Image.open(path) as im:
+                if min(im.size) < min_px:
+                    reasons.append(f"图片尺寸过小（{im.size[0]}x{im.size[1]}）")
+    except Exception as exc:
+        reasons.append(f"无法解码（{type(exc).__name__}）")
+    return reasons
+
+
+def validate_assets(
+    assets: list[dict[str, Any]], cfg: Config | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """素材合规闸门：格式白名单、大小、可读性。返回 (合格列表, 报告)。"""
+    min_kb = float(cfg.get("asset", "min_kb", 1) or 1) if cfg else 1.0
+    max_mb = float(cfg.get("asset", "max_mb", 500) or 500) if cfg else 500.0
+    min_px = int(cfg.get("asset", "min_pixels", 64) or 64) if cfg else 64
+    good: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+    for asset in assets:
+        if not isinstance(asset, dict):
+            rejected.append({"asset": str(asset), "reasons": ["素材记录不是对象"]})
+            continue
+        raw = str(asset.get("path") or "")
+        path = Path(raw)
+        reasons: list[str] = []
+        if not raw or not path.is_file():
+            reasons.append("文件不存在")
+        else:
+            ext = path.suffix.lower()
+            if ext not in ASSET_EXTS:
+                reasons.append(f"格式不支持（{ext or '无后缀'}）")
+            size = path.stat().st_size
+            if size < min_kb * 1024:
+                reasons.append(f"文件过小（{size}B）")
+            if size > max_mb * 1024 * 1024:
+                reasons.append(f"文件过大（{size // 1048576}MB）")
+            if not reasons:
+                reasons.extend(_asset_media_checks(path, ext, min_px))
+        if reasons:
+            rejected.append({"path": raw, "reasons": reasons})
+            logger.warning(f"素材未通过合规检查：{path.name or raw}（{'；'.join(reasons)}）")
+        else:
+            good.append(asset)
+    return good, {
+        "total": len(assets),
+        "accepted": len(good),
+        "rejected": rejected,
+        "rules": {"min_kb": min_kb, "max_mb": max_mb, "min_pixels": min_px},
+    }
+
+
+def trace_assets(
+    assets: list[dict[str, Any]], script: dict[str, Any], source: str,
+) -> list[dict[str, Any]]:
+    """补齐素材溯源字段，写入 assets.json：每个素材可追到分镜、提示词、来源与内容哈希。"""
+    shots = script.get("storyboard", [])
+    for i, asset in enumerate(assets):
+        shot = shots[i] if i < len(shots) and isinstance(shots[i], dict) else {}
+        asset["prompt"] = str(
+            asset.get("prompt") or shot.get("description") or shot.get("caption") or ""
+        )
+        asset["asset_keyword"] = str(asset.get("asset_keyword") or shot.get("asset_keyword") or "")
+        asset["scene"] = shot.get("scene", asset.get("scene", i + 1))
+        asset["source"] = str(asset.get("source") or source)
+        asset.setdefault("created_at", datetime.now().isoformat(timespec="seconds"))
+        try:
+            asset["content_sha256"] = file_fingerprint(asset["path"])
+        except (OSError, ValueError):
+            asset["content_sha256"] = ""
+        asset["trace_version"] = 1
+    return assets
+
 
 SCRIPT_PROMPT = """你是短视频编剧。针对下面主题写一条能直接口播的中文竖屏短视频脚本。
 主题：{topic}
 内容类型：{content_type}（{logic}）
 风格：{style}
-全片口播字数：约 {chars} 字
+参考时长：约 {duration} 秒（仅作参考；不要为凑时长删减、压缩或堆砌文字，按主题写完整）
 分镜数量：必须正好 {shots} 个，scene 从 1 连续编号
-每个分镜口播：约 {per_shot} 字，对应约 {seconds} 秒画面
+每个分镜口播：按内容自然写完整，不因参考时长截断文字
 选题素材关键词：{asset_keywords}
 补充背景：{context}
 
@@ -52,8 +181,8 @@ SCRIPT_PROMPT = """你是短视频编剧。针对下面主题写一条能直接�
 LOCALIZE_PROMPT = """Rewrite the following Chinese short-video script into natural, idiomatic English
 for an English-speaking audience. Do NOT translate word by word; localize the expression
 while keeping exactly the same facts, structure and number of shots.
-The English voiceover should be about {chars} characters total (roughly {seconds} seconds when
-spoken), so the video duration matches the target; keep each shot's caption proportionate.
+Reference duration is about {seconds} seconds only; never cut, pad or speed up wording to hit
+it. Write complete natural English and keep every fact from the original script.
 Keep the same visual descriptions and asset_keyword for each shot; rewrite only the
 voiceover text (script, caption) and the title/hashtags in English.
 Do not invent new facts. Output ONLY one JSON object with the same keys:
@@ -107,24 +236,38 @@ class Pipeline:
         asset_keywords: str = "",
     ) -> dict[str, Any]:
         cache = job / "script.json"
-        if cache.is_file():
-            cached = json.loads(cache.read_text(encoding="utf-8"))
-            relevance = self._topic_relevance(topic, cached)
-            cached_chars = int(cached.get("target_chars") or 0)
-            want_chars = script_chars(int(plan["duration"]) if plan else int(self.cfg.get("script", "duration_seconds", 0) or 0) or 50, "zh")
-            length_ok = not cached_chars or abs(cached_chars - want_chars) <= max(20, want_chars * 0.15)
-            if self._valid_script(cached) and relevance >= 0.34 and length_ok:
-                logger.info(f"[1/5] 复用已有脚本（主题契合度 {relevance:.0%}）")
-                return cached
-            reason = "主题不符" if relevance < 0.34 else ("字数与目标时长不符" if not length_ok else "无效")
-            logger.warning(f"[1/5] 缓存脚本{reason}（{cached_chars}→{want_chars}字），重新生成")
-            cache.unlink(missing_ok=True)
-        logger.info("[1/5] 脚本层：生成分镜脚本")
-        progress and progress(1, 5, "生成脚本")
+        meta = job / "script.meta.json"
         plan = plan or resolve_content_type(self.cfg)
         duration, shots_n = int(plan["duration"]), int(plan["shots"])
-        chars = script_chars(duration, "zh")
         style = str(self.cfg.get("script", "style", "科普短视频"))
+        wanted_sig = script_signature(topic, context, plan, asset_keywords, style)
+        if cache.is_file():
+            cached = read_json(cache, label="脚本缓存")
+            cached_meta = read_json(meta, default={}, label="脚本缓存元信息")
+            cached_sig = (
+                str(cached_meta.get("signature") or "")
+                if isinstance(cached_meta, dict) else ""
+            )
+            relevance = (
+                self._topic_relevance(topic, cached) if isinstance(cached, dict) else 0.0
+            )
+            lang_ok = isinstance(cached, dict) and self._chinese_ratio(cached) >= 0.7
+            if (
+                isinstance(cached, dict) and cached_sig == wanted_sig
+                and self._valid_script(cached) and relevance >= 0.34 and lang_ok
+            ):
+                logger.info(f"[1/5] 复用已有脚本（主题契合度 {relevance:.0%}）")
+                return cached
+            reason = (
+                "生成参数已变化" if cached_sig != wanted_sig else
+                "主题不符" if relevance < 0.34 else
+                "语言不符（中文脚本被英文结果污染）" if not lang_ok else "无效"
+            )
+            logger.warning(f"[1/5] 缓存脚本{reason}（{cached_sig or '无指纹'}→{wanted_sig}），重新生成")
+            cache.unlink(missing_ok=True)
+            meta.unlink(missing_ok=True)
+        logger.info("[1/5] 脚本层：生成分镜脚本")
+        progress and progress(1, 5, "生成脚本")
         data: dict[str, Any] = {}
         for attempt in range(1, 3 if not self.mock else 2):
             if self.mock:
@@ -133,9 +276,7 @@ class Pipeline:
                 prompt = SCRIPT_PROMPT.format(
                     topic=topic, style=style, duration=duration,
                     content_type=plan["label"], logic=plan["logic"],
-                    chars=chars, shots=shots_n,
-                    per_shot=max(8, int(chars / shots_n)),
-                    seconds=round(duration / shots_n, 1),
+                    shots=shots_n,
                     context=str(context or "").strip() or "（无，按主题自由创作）",
                     asset_keywords=str(asset_keywords or "").strip() or "（未指定，按主题选择）",
                 )
@@ -147,6 +288,13 @@ class Pipeline:
                 data = self.doubao.generate_script(prompt)
             data = self._normalize_script(data, topic, duration, shots_n)
             score = self._topic_relevance(topic, data)
+            lang_ok = self._chinese_ratio(data) >= 0.7
+            if not lang_ok:
+                logger.warning(
+                    f"[1/5] 豆包返回英文内容（中文占比 {self._chinese_ratio(data):.0%}），"
+                    f"第 {attempt} 次重新生成"
+                )
+                continue
             if score >= 0.34 or self.mock:
                 break
             logger.warning(
@@ -159,9 +307,18 @@ class Pipeline:
             )
         data["topic"] = topic
         data["asset_keywords"] = str(asset_keywords or "").strip()
-        data["target_chars"] = chars
-        data["target_seconds"] = duration
-        cache.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        data["target_seconds"] = duration  # 仅作展示/参考，不倒推字数、不改写文案
+        write_json_atomic(cache, data)
+        write_json_atomic(meta, {
+            "signature": wanted_sig,
+            "topic": topic,
+            "style": style,
+            "content_type": str(plan.get("label") or ""),
+            "duration": duration,
+            "shots": shots_n,
+            "context": str(context or "").strip(),
+            "asset_keywords": str(asset_keywords or "").strip(),
+        })
         return data
 
     @staticmethod
@@ -257,7 +414,6 @@ class Pipeline:
                 "caption": caption,
             })
         parts = [p.strip() for p in re.split(r"[。！？；\n]", content) if p.strip()]
-        target_chars = max(8, int(duration * 4 / shots_n))
         while len(items) < shots_n:
             text = parts[len(items) % len(parts)] if parts else content
             items.append({
@@ -265,17 +421,10 @@ class Pipeline:
                 "description": text, "asset_keyword": "", "caption": text,
             })
         items = items[:shots_n]
-        seconds = round(duration / shots_n, 2)
         for i, item in enumerate(items, 1):
             item["scene"] = str(i)
-            item["seconds"] = seconds
-            caption = str(item.get("caption") or "").strip()
-            if caption and len(caption) < target_chars * 0.6 and parts:
-                better = max(parts, key=lambda p: abs(len(p) - target_chars))
-                if len(better) > len(caption) and not has_template_markers(better):
-                    item["caption"] = better
-                    if item["description"] == caption:
-                        item["description"] = better
+            item["seconds"] = round(duration / shots_n, 2)  # 仅参考，不据此增删文字
+            # 字幕文字保持原文：不再按推荐时长替换、补长或截断 caption
         return {
             "title": str(data.get("title") or topic).strip(),
             "script": content,
@@ -316,19 +465,28 @@ class Pipeline:
         """把中文脚本本地化为英文脚本（不是逐字翻译），复用同一批分镜和素材。"""
         shots_n = len(script.get("storyboard", []))
         cache = job / "script_en.json"
+        meta = job / "script_en.meta.json"
+        wanted_sig = "zh:" + script_content_signature(script)
         if cache.is_file():
-            try:
-                cached = json.loads(cache.read_text(encoding="utf-8"))
-                if (
-                    self._valid_script(cached)
-                    and len(cached.get("storyboard", [])) == shots_n
-                    and self._english_ratio(cached) >= 0.7
-                ):
-                    logger.info("[1/5] 复用已有英文脚本")
-                    return cached
-                logger.warning("[1/5] 英文脚本缓存不是英文，重新生成")
-            except (OSError, ValueError):
-                pass
+            cached = read_json(cache, label="英文脚本缓存")
+            cached_meta = read_json(meta, default={}, label="英文脚本缓存元信息")
+            cached_sig = (
+                str(cached_meta.get("signature") or "")
+                if isinstance(cached_meta, dict) else ""
+            )
+            if cached_sig != wanted_sig:
+                logger.warning("[1/5] 英文脚本对应的中文稿已变化，重新生成")
+            elif (
+                isinstance(cached, dict) and self._valid_script(cached)
+                and len(cached.get("storyboard", [])) == shots_n
+                and self._english_ratio(cached) >= 0.7
+            ):
+                logger.info("[1/5] 复用已有英文脚本")
+                return cached
+            else:
+                logger.warning("[1/5] 英文脚本缓存不合格，重新生成")
+            cache.unlink(missing_ok=True)
+            meta.unlink(missing_ok=True)
         logger.info("[1/5] 生成英文脚本（本地化改写）")
         if progress:
             progress(1, 5, "生成英文脚本")
@@ -347,11 +505,10 @@ class Pipeline:
                 })
         else:
             payload = {k: script.get(k) for k in ("title", "script", "storyboard", "hashtags")}
-            target_seconds = int(script.get("target_seconds") or self.cfg.get("script", "duration_seconds", 0) or 50)
+            reference_seconds = int(script.get("target_seconds") or self.cfg.get("script", "duration_seconds", 0) or 50)
             prompt = LOCALIZE_PROMPT.format(
                 script_json=json.dumps(payload, ensure_ascii=False),
-                chars=script_chars(target_seconds, "en"),
-                seconds=target_seconds,
+                seconds=reference_seconds,
             )
             base_wait = float(self.cfg.get("doubao", "script_wait_seconds", 30) or 30)
             en = None
@@ -359,7 +516,9 @@ class Pipeline:
             for attempt in range(1, 3):
                 try:
                     # 英文回复通常比中文长，给豆包更充足的生成/取回时间
-                    data = self.doubao.generate_script(prompt, wait_seconds=max(60.0, base_wait * 2))
+                    data = self.doubao.generate_script(
+                        prompt, wait_seconds=max(60.0, base_wait * 2), language="en"
+                    )
                     candidate = self._normalize_script(
                         data, "English version of " + str(script.get("title") or "video"),
                         0, shots_n,
@@ -383,7 +542,8 @@ class Pipeline:
                 en["storyboard"][i - 1]["asset_keyword"] = shot.get("asset_keyword", "")
                 en["storyboard"][i - 1]["shot"] = shot.get("shot", "")
         en["topic"] = "en:" + str(script.get("topic") or "")
-        cache.write_text(json.dumps(en, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_json_atomic(cache, en)
+        write_json_atomic(meta, {"signature": wanted_sig, "source_script": wanted_sig[3:]})
         return en
 
     def step_assets(
@@ -394,19 +554,55 @@ class Pipeline:
         cache = job / "assets.json"
         meta = job / "assets.meta.json"
         signature = files_signature(local_files) if local_files else ""
+        wanted_script_sig = script_content_signature(script)
+        shots_count = len(script.get("storyboard", []))
+        source_label = (
+            "local-normalized" if local_files else
+            "mock" if self.mock else
+            str(self.cfg.get("pipeline", "asset_source", "auto") or "auto")
+        )
         if cache.is_file():
-            try:
-                cached_sig = str(json.loads(meta.read_text(encoding="utf-8")).get("signature", "")) \
-                    if meta.is_file() else ""
-            except (OSError, ValueError):
-                cached_sig = ""
-            if (not local_files and not cached_sig) or (local_files and cached_sig == signature):
-                assets = json.loads(cache.read_text(encoding="utf-8"))
-                clean = self.mock or all(a.get("source") != "mock" for a in assets)
-                if (clean and assets and all(Path(a["path"]).is_file() for a in assets)
-                        and len(assets) == len(script.get("storyboard", []))):
-                    logger.info(f"[2/5] 复用已有素材（{len(assets)} 个）")
-                    return assets
+            cached_meta = read_json(meta, default={}, label="素材缓存元信息")
+            cached_meta = cached_meta if isinstance(cached_meta, dict) else {}
+            cached_script_sig = str(cached_meta.get("script_signature") or "")
+            cached_files_sig = str(cached_meta.get("signature") or "")
+            files_ok = (not local_files) or cached_files_sig == signature
+            assets = read_json(cache, label="素材缓存")
+            checked, compliance = (
+                validate_assets(assets, self.cfg) if isinstance(assets, list)
+                else ([], {"total": 0, "accepted": 0, "rejected": [], "rules": {}})
+            )
+            clean = self.mock or (
+                checked and all(isinstance(a, dict) and a.get("source") != "mock" for a in checked)
+            )
+            if (
+                cached_script_sig == wanted_script_sig and files_ok
+                and clean and checked and len(checked) == shots_count
+            ):
+                # 老缓存缺溯源字段时只补齐记录，不重新生成素材
+                traced = trace_assets(checked, script, source_label)
+                if traced != assets:
+                    write_json_atomic(cache, traced)
+                write_json_atomic(meta, {
+                    "signature": signature,
+                    "script_signature": wanted_script_sig,
+                    "source": source_label,
+                    "count": len(traced),
+                    "trace_version": 1,
+                    "compliance": compliance,
+                })
+                logger.info(f"[2/5] 复用已有素材（{len(traced)} 个）")
+                return traced
+            reasons: list[str] = []
+            if cached_script_sig != wanted_script_sig:
+                reasons.append("脚本已变化")
+            if not files_ok:
+                reasons.append("本地素材已变化")
+            if compliance.get("rejected"):
+                reasons.append(f"合规检查剔除 {len(compliance['rejected'])} 个")
+            if not reasons:
+                reasons.append("文件缺失或数量不符")
+            logger.warning(f"[2/5] 素材缓存失效（{'/'.join(reasons)}），重新准备")
 
         logger.info("[2/5] 视觉层：准备素材")
         progress and progress(2, 5, "准备素材")
@@ -425,11 +621,6 @@ class Pipeline:
                 local_files, self.cfg, norm_dir, progress=asset_progress,
             )
             cleanup_normalized(norm_dir, [a["path"] for a in assets])
-            meta.write_text(
-                json.dumps({"signature": signature, "source": "local-normalized"},
-                           ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
         else:
             source = str(self.cfg.get("pipeline", "asset_source", "auto") or "auto")
             if source in ("doubao", "auto") and not self.mock:
@@ -448,14 +639,39 @@ class Pipeline:
                 assets = self._local_assets(script["storyboard"])
                 if assets and self.asset_warning:
                     self.asset_warning += f"（本地素材 {len(assets)} 个，并非豆包生成）"
-            meta.unlink(missing_ok=True)
         if not assets:
             raise RuntimeError(
                 "没有可用素材。请选择本地图片/视频，或让豆包生成图片，或往 storage/assets 放几张图片，"
                 "也可用 --mock 跑通链路。"
             )
         assets = self._align_assets(assets, script["storyboard"])
-        cache.write_text(json.dumps(assets, ensure_ascii=False, indent=2), encoding="utf-8")
+        checked, compliance = validate_assets(assets, self.cfg)
+        if compliance["rejected"]:
+            detail = "；".join(
+                f"{Path(r['path']).name or r['path']}: {'/'.join(r['reasons'])}"
+                for r in compliance["rejected"][:3]
+            )
+            msg = f"素材合规检查剔除 {len(compliance['rejected'])} 个（{detail}）"
+            self.asset_warning = (self.asset_warning + "；" + msg).strip("；")
+            logger.warning(msg)
+            assets = self._align_assets(checked, script["storyboard"]) if checked else checked
+        else:
+            assets = checked
+        if not assets:
+            raise RuntimeError(
+                "没有通过合规检查的素材。请确认图片/视频可正常打开、"
+                "大小在 [asset] 配置范围内（默认 1KB-500MB）。"
+            )
+        assets = trace_assets(assets, script, source_label)
+        write_json_atomic(cache, assets)
+        write_json_atomic(meta, {
+            "signature": signature,
+            "script_signature": wanted_script_sig,
+            "source": source_label,
+            "count": len(assets),
+            "trace_version": 1,
+            "compliance": compliance,
+        })
         return assets
 
     def _align_assets(
@@ -534,6 +750,17 @@ class Pipeline:
             return 0.0
         return sum(ord(c) < 128 for c in letters) / len(letters)
 
+    @staticmethod
+    def _chinese_ratio(data: dict) -> float:
+        """统计口播文字中文占比，拦截中文脚本被豆包英文结果覆盖。"""
+        parts = [str(data.get("script") or "")]
+        parts += [str(s.get("caption") or "") for s in data.get("storyboard", [])]
+        text = " ".join(parts)
+        cjk = sum(1 for c in text if "\u4e00" <= c <= "\u9fff")
+        latin = sum(1 for c in text if c.isalpha() and ord(c) < 128)
+        total = cjk + latin
+        return cjk / total if total else 0.0
+
     def _voice_lines(self, script: dict) -> list[str]:
         """按分镜 caption 逐句配音，一句对应一个画面，不二次切分。"""
         mode = str(self.cfg.get("script", "voice_from", "captions") or "captions")
@@ -563,8 +790,13 @@ class Pipeline:
         if cache.is_file() and meta.is_file():
             from .tts import Segment, TTSResult
 
-            d = json.loads(meta.read_text(encoding="utf-8"))
-            segments = [Segment(**s) for s in d["segments"]]
+            d = read_json(meta, label="配音缓存元信息")
+            if not isinstance(d, dict):
+                d = {}
+            try:
+                segments = [Segment(**s) for s in d.get("segments", [])] if d else []
+            except (TypeError, ValueError, KeyError):
+                segments = []
             shot_count = len(script.get("storyboard", []))
             mode = str(self.cfg.get("script", "voice_from", "captions") or "captions")
             cached_speaker = str(d.get("speaker") or "")
@@ -573,19 +805,20 @@ class Pipeline:
             cached_text = str(d.get("text_hash") or "")
             wanted_text = stable_id("|".join(self._voice_lines(script)))
             if (
-                mode == "captions" and len(segments) != shot_count
-            ) or (cached_speaker and cached_speaker != wanted) or (cached_sig != wanted_sig) or (
-                cached_text and cached_text != wanted_text
+                not segments or (mode == "captions" and len(segments) != shot_count)
+                or (cached_speaker and cached_speaker != wanted) or (cached_sig != wanted_sig)
+                or (cached_text and cached_text != wanted_text)
             ):
                 logger.warning(
-                    f"[3/5] 配音缓存失效（音色 {cached_speaker or '?'} → {wanted}，"
+                    f"[3/5] 配音缓存失效（段数 {len(segments)}/{shot_count}，"
+                    f"音色 {cached_speaker or '?'} → {wanted}，"
                     f"合成配置 {cached_sig or '旧格式'} → {wanted_sig}，"
                     f"文本 {cached_text or '旧格式'} → {wanted_text}），重新生成"
                 )
             else:
                 logger.info(f"[3/5] 复用已有配音（{cached_speaker or wanted}）")
                 return TTSResult(
-                    audio_path=cache, duration=float(d["duration"]),
+                    audio_path=cache, duration=float(d.get("duration") or 0.0),
                     segments=segments, engine=d.get("engine", ""),
                     speaker=cached_speaker or wanted,
                 )
@@ -617,32 +850,47 @@ class Pipeline:
             "", cache, mock=self.mock, sentences=lines,
             speaker=wanted, progress=sentence_progress,
         )
-        meta.write_text(
-            json.dumps({
-                "duration": voice.duration,
-                "segments": [asdict(s) for s in voice.segments],
-                "engine": voice.engine,
-                "speaker": wanted,
-                "voice_signature": self.tts.voice_signature(wanted),
-                "text_hash": stable_id("|".join(lines)),
-            }, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        write_json_atomic(meta, {
+            "duration": voice.duration,
+            "segments": [asdict(s) for s in voice.segments],
+            "engine": voice.engine,
+            "speaker": wanted,
+            "voice_signature": self.tts.voice_signature(wanted),
+            "text_hash": stable_id("|".join(lines)),
+        })
         return voice
 
     def step_subtitle(
-        self, voice, job: Path, progress: Progress | None = None, suffix: str = ""
+        self, voice, job: Path, progress: Progress | None = None, suffix: str = "",
+        lang: str = "zh",
     ) -> Path:
         out = job / f"subtitle{suffix}.srt"
         logger.info("[4/5] 字幕层：生成 SRT")
         progress and progress(4, 5, "生成字幕")
         width = int(self.cfg.get("video", "width", 1080) or 1080)
-        size = int(self.cfg.get("video", "subtitle_font_size", 13) or 13)
-        # 画面宽度减去两侧留白后，按字号估算一行可容纳的字符数（中文=1字宽，英文约0.55）
-        max_width = max(12, int((width * 0.9) / max(10, size)))
+        size = int(self.cfg.get("video", "subtitle_font_size", 48) or 48)
+        # 行宽按真实字体字形测量，单位换算为"字号倍数"（中文约 1.0）
+        is_en = lang == "en"
+        font_name = str(
+            self.cfg.get(
+                "video", "subtitle_font_en" if is_en else "subtitle_font",
+                "Arial" if is_en else "Microsoft YaHei",
+            ) or ""
+        )
+        font_file = str(
+            self.cfg.get(
+                "video", "subtitle_font_en_file" if is_en else "subtitle_font_file", "",
+            ) or ""
+        ).strip()
+        if not font_file:
+            font_file = subtitle.default_font_path(font_name)
+        width_of = subtitle.pixel_measure(font_file, size)
+        if width_of is None:
+            logger.warning("未找到字幕字体文件，行宽回退为字符数估算")
+        max_width = max(12.0, (width * 0.9) / max(10, size))
         return subtitle.build_srt(
             voice.segments, out, max_width=max_width,
-            total_duration=voice.duration, single_line=True,
+            total_duration=voice.duration, single_line=True, measure=width_of,
         )
 
     def step_compose(
@@ -650,13 +898,21 @@ class Pipeline:
         progress: Progress | None = None, suffix: str = "",
     ) -> Path:
         out = self.cfg.path_for("output", f"{self._slug(topic)}{suffix}.mp4")
+        meta = out.parent / f".{out.stem}.render.json"
+        wanted_sig = compose.render_signature(self.cfg)
+        deps = [voice.audio_path, Path(srt), Path(srt).parent / "assets.json"]
         if out.is_file() and out.stat().st_size > 10_000:
-            deps = [voice.audio_path, Path(srt), Path(srt).parent / "assets.json"]
             newest = max((d.stat().st_mtime for d in deps if d.exists()), default=0.0)
-            if out.stat().st_mtime >= newest:
+            render_meta = read_json(meta, default={}, label="成片渲染元信息")
+            cached_sig = (
+                str(render_meta.get("signature") or "")
+                if isinstance(render_meta, dict) else ""
+            )
+            if cached_sig == wanted_sig and out.stat().st_mtime >= newest:
                 logger.info(f"[5/5] 复用已有成片 {out.name}")
                 return out
-            logger.info("[5/5] 依赖已更新，重新合成")
+            reason = "渲染配置已变化" if cached_sig != wanted_sig else "依赖已更新"
+            logger.info(f"[5/5] {reason}，重新合成")
         logger.info("[5/5] 合成层：FFmpeg 拼装")
         progress and progress(5, 5, "合成视频")
         # 每个画面的停留时长 = 对应那句配音的真实时长，保证音画字幕对齐
@@ -670,10 +926,42 @@ class Pipeline:
             for i in range(len(assets)):
                 d = str(shots[i].get("description") or "") if i < len(shots) else ""
                 weights.append(max(1.0, len(d) / 12.0))
-        return compose.compose(assets, weights, voice.audio_path, voice.duration, srt, out, self.cfg)
+        final = compose.compose(assets, weights, voice.audio_path, voice.duration, srt, out, self.cfg)
+        write_json_atomic(meta, {
+            "signature": wanted_sig,
+            "video": final.name,
+            "job_id": Path(srt).parent.name,
+            "audio_seconds": round(float(voice.duration), 3),
+            "deps": [str(d) for d in deps],
+        })
+        return final
 
     # ------------------------------------------------ 主入口
     def run(
+        self, topic: str, progress: Progress | None = None, *, force: bool = False,
+        local_files: list[str] | None = None, context: str = "",
+        content_type: str = "", asset_keywords: str = "", speaker: str = "",
+        bilingual: bool | None = None, speaker_en: str = "",
+        controller: TaskController | None = None,
+    ) -> Result:
+        """同一主题加文件锁，防止两个客户端实例并发覆盖产物。"""
+        # 状态属于单次任务，不能跨 run() 串味（否则上一条的降级告警会出现在下一条）
+        self.asset_warning = ""
+        self.english_fallback = False
+        job = self.job_dir(topic)
+        job.mkdir(parents=True, exist_ok=True)
+        timeout = float(self.cfg.get("pipeline", "lock_timeout_seconds", 10) or 10)
+        with JobLock(job / ".pipeline.lock", timeout=timeout):
+            with job_log(job.name):
+                return self._run_unlocked(
+                    topic, progress, force=force, local_files=local_files,
+                    context=context, content_type=content_type,
+                    asset_keywords=asset_keywords, speaker=speaker,
+                    bilingual=bilingual, speaker_en=speaker_en,
+                    controller=controller,
+                )
+
+    def _run_unlocked(
         self, topic: str, progress: Progress | None = None, *, force: bool = False,
         local_files: list[str] | None = None, context: str = "",
         content_type: str = "", asset_keywords: str = "", speaker: str = "",
@@ -691,9 +979,11 @@ class Pipeline:
         started = time.time()
         job = self.job_dir(topic)
         job.mkdir(parents=True, exist_ok=True)
+        logger.info(f"任务开始：{topic}（force={force}，双语={bilingual}）")
         if force:
             for f in (
-                "script.json", "script_en.json", "assets.json", "assets.meta.json",
+                "script.json", "script.meta.json", "script_en.json", "script_en.meta.json",
+                "assets.json", "assets.meta.json",
                 "voice.wav", "voice.json", "subtitle.srt",
                 "voice_en.wav", "voice_en.json", "subtitle_en.srt",
             ):
@@ -701,6 +991,7 @@ class Pipeline:
             for suffix in ("", "_en"):
                 out = self.cfg.path_for("output", f"{self._slug(topic)}{suffix}.mp4")
                 out.unlink(missing_ok=True)
+                (out.parent / f".{out.stem}.render.json").unlink(missing_ok=True)
         ck(1, "生成脚本")
         script = self.step_script(
             topic, job, progress, context=context, plan=plan,
@@ -722,6 +1013,7 @@ class Pipeline:
             "topic_relevance": round(self._topic_relevance(topic, script), 2),
             "target_seconds": plan["duration"],
             "range": f"{plan['min']}-{plan['max']}s",
+            # 是否落在建议区间仅作提示，不影响对齐判定：成片以配音真实时长为准
             "in_range": plan["min"] <= video_duration <= plan["max"],
             "shots": len(script.get("storyboard", [])),
             "assets": len(assets),
@@ -737,7 +1029,6 @@ class Pipeline:
             # 单行字幕会把一句拆成多条，因此字幕条数 >= 配音段数即可，不要求相等
             and alignment["subtitle_entries"] >= alignment["voice_segments"]
             and abs(alignment["audio_seconds"] - alignment["video_seconds"]) <= 1.5
-            and alignment["in_range"]
         )
         if not aligned:
             logger.warning(f"链路未完全对齐：{alignment}")
@@ -760,7 +1051,7 @@ class Pipeline:
                     controller=controller,
                 )
                 ck(8, "生成英文字幕")
-                srt_en = self.step_subtitle(voice_en, job, progress, suffix="_en")
+                srt_en = self.step_subtitle(voice_en, job, progress, suffix="_en", lang="en")
                 ck(9, "合成英文视频")
                 video_en = self.step_compose(
                     assets, en_script, voice_en, srt_en, topic, progress, suffix="_en"
@@ -787,6 +1078,11 @@ class Pipeline:
                 en_warning = (en_warning + " " + fallback_tip).strip()
                 logger.warning(fallback_tip)
 
+        logger.info(
+            f"任务完成：耗时 {round(time.time() - started, 1)}s，"
+            f"对齐={aligned}，中文 {video_duration}s" +
+            (f" / 英文 {duration_en}s" if bilingual else "")
+        )
         return Result(
             job_id=job.name,
             topic=topic,

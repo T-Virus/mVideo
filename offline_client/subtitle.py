@@ -7,11 +7,15 @@
 """
 from __future__ import annotations
 
+import os
 import re
 from functools import lru_cache
 from pathlib import Path
+from typing import Callable
 
 from loguru import logger
+
+from .utils import atomic_write_text
 
 try:
     import jieba
@@ -48,6 +52,50 @@ def _fmt_time(sec: float) -> str:
 
 def _display_len(text: str) -> float:
     return sum(0.55 if ord(ch) < 128 else 1.0 for ch in text)
+
+
+@lru_cache(maxsize=16)
+def _load_font(path: str, size: int):
+    from PIL import ImageFont
+
+    return ImageFont.truetype(path, size)
+
+
+def default_font_path(name: str = "") -> str:
+    """按字体名或路径找到可用字体文件；找不到返回空串，回退字符估算。"""
+    candidates = [str(name or "").strip()]
+    fonts_dir = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+    candidates += [
+        str(fonts_dir / "msyh.ttc"),
+        str(fonts_dir / "simhei.ttf"),
+        str(fonts_dir / "arial.ttf"),
+        str(fonts_dir / "Arial.ttf"),
+    ]
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return candidate
+    return ""
+
+
+def pixel_measure(font_path: str, size: int) -> Callable[[str], float] | None:
+    """按真实字形测量文本宽度，返回值以字号为单位（中文约 1.0）。
+
+    字体不可用时返回 None，调用方回退到 _display_len 估算。
+    """
+    if not font_path or not Path(font_path).is_file():
+        return None
+    try:
+        font = _load_font(str(Path(font_path).resolve()), int(size))
+    except Exception:
+        return None
+    cache: dict[str, float] = {}
+
+    def measure(text: str) -> float:
+        if text not in cache:
+            cache[text] = float(font.getlength(text)) / float(size)
+        return cache[text]
+
+    return measure
 
 
 def _limit_index(text: str, max_width: float) -> int:
@@ -204,38 +252,67 @@ def text_to_caption_lines(text: str, max_width: int = MAX_CJK_PER_LINE) -> list[
     return result
 
 
-def _split_single_line(text: str, max_width: float) -> list[str]:
-    """把长句切成多条单行字幕，优先在标点/空格处断开。"""
+_BREAK_CHARS = "，,、。！？；：.!?;: "
+
+
+def _split_single_line(
+    text: str, max_width: float, measure: Callable[[str], float] | None = None,
+) -> list[str]:
+    """把长句切成多条单行字幕：只决定在哪里换行，不增删任何一个字符（含标点）。
+
+    旧实现用正则抽词块，把「，」「、」等标点直接丢掉，字幕文字因此被删减；
+    这里改成逐字符扫描，标点跟随前一句，行首不会出现孤立标点。
+    measure 可选：按真实字体字形测量宽度（默认按中英文字符数估算）。
+    """
+    measure = measure or _display_len
     text = re.sub(r"\s+", " ", text).strip()
-    # 英文句子里残留的中文句号（旧缓存）统一改成英文句号
-    if text and sum(c.isalpha() and ord(c) < 128 for c in text) > 2:
-        text = text.replace("。", ".")
     if not text:
         return []
-    if _display_len(text) <= max_width:
+    if measure(text) <= max_width:
         return [text]
 
-    # 先按空格/标点切成词块，再顺序打包到单行容量内（不会丢字、不会重复）
-    tokens = re.findall(r"[^\s，,、。！？；.!?;]+[。！？；.!?;]?|[。！？；.!?;]+", text)
-    pieces: list[str] = []
-    buf = ""
-    for token in tokens:
-        candidate = (buf + " " + token).strip()
-        if buf and _display_len(candidate) > max_width:
-            pieces.append(buf)
-            buf = token
-        else:
-            buf = candidate
-    if buf:
-        pieces.append(buf)
-    return [p for p in pieces if p]
+    soft_breaks = set(_jieba_starts(text)) | set(_soft_starts(text))
+    lines: list[str] = []
+    buf: list[str] = []
+    width = 0.0
+    last_break = 0
+    for i, ch in enumerate(text):
+        # 词首要切在它之前；标点要留在上一行，切在它之后
+        if i in soft_breaks:
+            last_break = len(buf)
+        buf.append(ch)
+        width += measure(ch)
+        if ch in _BREAK_CHARS:
+            last_break = len(buf)
+        if width <= max_width or len(buf) <= 1:
+            continue
+        if last_break == len(buf):
+            # 标点恰好落在行尾，允许一行略微超宽，也不把标点甩到下一行行首
+            continue
+        cut = last_break if last_break > 0 else len(buf) - 1
+        seg = "".join(buf[:cut]).strip(" ")
+        if seg:
+            lines.append(seg)
+        rest = "".join(buf[cut:]).lstrip(" ")
+        buf = list(rest)
+        width = measure(rest)
+        last_break = 0
+    tail = "".join(buf).strip(" ")
+    if tail:
+        lines.append(tail)
+    return lines
 
 
 def build_srt(
-    segments, output: Path, max_width: int = MAX_CJK_PER_LINE,
+    segments, output: Path, max_width: float = MAX_CJK_PER_LINE,
     total_duration: float = 0.0, single_line: bool = True,
+    measure: Callable[[str], float] | None = None,
 ) -> Path:
-    """生成字幕：单行模式下长句拆成多条并按字数均分音频段时间，避免一屏多行。"""
+    """生成字幕：单行模式把长句拆成多条，时间轴按配音真实时长分配。
+
+    只改变切分位置与显示时刻，不改写字幕文字；配音更长时字幕/画面相应变长，
+    不为了凑目标时长加速音频或删减文本。
+    """
     limit = float(total_duration or 0.0)
     entries: list[tuple[float, float, str]] = []
     for seg in segments:
@@ -243,20 +320,26 @@ def build_srt(
         if not text:
             continue
         start = max(0.0, float(seg.start))
-        end = max(start + 0.2, float(seg.end))
+        end = max(start + 0.001, float(seg.end))
         if limit > 0:
             end = min(end, limit)
         if end <= start:
             continue
         if single_line:
-            pieces = _split_single_line(text, max_width)
-            weights = [max(0.5, _display_len(p)) for p in pieces]
+            pieces = _split_single_line(text, max_width, measure)
+            width_of = measure or _display_len
+            weights = [max(0.5, width_of(p)) for p in pieces]
             total_w = sum(weights)
             cursor = start
             for i, (piece, weight) in enumerate(zip(pieces, weights)):
                 nxt = end if i == len(pieces) - 1 else cursor + (end - start) * weight / total_w
                 if nxt > cursor:
                     entries.append((cursor, nxt, piece))
+                elif entries:
+                    # 窗口极短时并入上一条，文字绝不丢弃
+                    ps, pe, pt = entries[-1]
+                    joiner = " " if pt and piece and ord(pt[-1]) < 128 and ord(piece[0]) < 128 else ""
+                    entries[-1] = (ps, max(pe, cursor + 0.02), pt + joiner + piece)
                 cursor = nxt
         else:
             caps = text_to_caption_lines(text, max_width)
@@ -266,10 +349,15 @@ def build_srt(
     prev_end = 0.0
     for s, e, t in entries:
         s = max(s, prev_end)
-        e = max(e, s + 0.2)
         if limit > 0:
             e = min(e, limit)
-        if e <= s:
+        if e <= s + 0.001:
+            # 时间不够也不能丢文字：并入上一条，而不是整条跳过
+            if fixed:
+                ps, pe, pt = fixed[-1]
+                joiner = " " if pt and t and ord(pt[-1]) < 128 and ord(t[0]) < 128 else ""
+                tail_end = min(limit, pe + 0.02) if limit > 0 else pe + 0.02
+                fixed[-1] = (ps, max(pe, tail_end), pt + joiner + t)
             continue
         fixed.append((s, e, t))
         prev_end = e
@@ -277,7 +365,15 @@ def build_srt(
     lines: list[str] = []
     for i, (s, e, t) in enumerate(fixed, 1):
         lines += [str(i), f"{_fmt_time(s)} --> {_fmt_time(e)}", t, ""]
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text("\n".join(lines), encoding="utf-8")
+    text = "\n".join(lines)
+    # 内容未变则不改 mtime，避免成片缓存因"依赖更新"被误判失效
+    if output.is_file():
+        try:
+            if output.read_text(encoding="utf-8") == text:
+                logger.info(f"字幕未变化，复用：{output.name}（{len(fixed)} 条）")
+                return output
+        except (OSError, UnicodeDecodeError):
+            pass
+    atomic_write_text(output, text)
     logger.info(f"字幕已生成：{output.name}（{len(fixed)} 条）")
     return output

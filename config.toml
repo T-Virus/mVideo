@@ -2,11 +2,8 @@
 # 所有坐标以 1920x1080 为基准，其他分辨率自动按比例缩放
 
 [app]
-name = "离线视频客户端"
-# 生成日志/产物使用的语言：zh / en
-language = "zh"
-# 日志级别：DEBUG / INFO / WARNING
-log_level = "INFO"
+# 界面标题固定为「离线视频客户端」，界面语言随系统/浏览器设置。
+# 日志级别通过环境变量控制，例如：OFFLINE_CLIENT_LOG=DEBUG 启动客户端.bat
 
 [doubao]
 # 豆包客户端路径，留空自动探测
@@ -51,6 +48,8 @@ lookback_days = 7
 plan_count = 3
 # 豆包联网检索的等待秒数，慢时可调大
 wait_seconds = 90
+# 选题缓存有效期（小时）；超时后强制重新检索，0 表示永不过期
+cache_max_age_hours = 24
 
 [cosyvoice]
 # 本地 CosyVoice WebUI 地址（客户端会自动拉起，无需手动启动）
@@ -76,9 +75,13 @@ prompt_wav = ""
 prompt_text = "You are a helpful assistant.<|endofprompt|>希望你以后能够做的比我还好呦。"
 # 自然语言控制模式的指令文本
 instruct_text = ""
-# 语速与随机种子
+# 语速、音量与随机种子（改任意一项都会让配音缓存失效并重合成）
 speed = 1.0
+volume = 1.0
 seed = 0
+# 男声降调算法：auto（优先 rubberband，缺失时回退） / rubberband / asetrate / off
+# rubberband 用 phase vocoder 变调不变速，避免 asetrate 的芯片音；需 FFmpeg 编译 librubberband
+pitch_method = "auto"
 # 请求超时秒数
 timeout = 180
 
@@ -86,7 +89,7 @@ timeout = 180
 # 内容类型：talk 纯口播干货 / tutorial 教程步骤 / story 剧情反转 / review 探店测评
 # pet 宠物搞笑 / knowledge 知识科普 / sales 带货种草
 content_type = "talk"
-# 目标时长与分镜数；0 = 按内容类型自动匹配（推荐值 / 每 7 秒一个分镜）
+# 参考时长与分镜数；0 = 按内容类型自动匹配。时长仅为建议，成片以配音真实长度为准
 duration_seconds = 0
 shot_count = 0
 # 脚本风格描述
@@ -99,6 +102,8 @@ voice_from = "captions"
 asset_source = "auto"
 # 是否同时生成中英两份视频（共用素材，各自配音/字幕/成片）
 with_english = true
+# 同一主题被两个实例同时运行时，等待锁的秒数；超时给出明确错误
+lock_timeout_seconds = 10
 # local/auto 模式下扫描的本地素材目录（留空用 storage/assets）
 local_asset_dir = ""
 
@@ -113,6 +118,10 @@ video_crf = 23
 video_preset = "veryfast"
 # 去除视频原音轨，方便后续配音与字幕录入
 strip_video_audio = true
+# 素材合规闸门：单文件大小下限/上限，以及图片最短边像素数
+min_kb = 1
+max_mb = 500
+min_pixels = 64
 
 [video]
 width = 1080
@@ -121,7 +130,14 @@ fps = 25
 # 字幕字号（按画面像素，1080 宽建议 44-52）
 subtitle_font_size = 48
 subtitle_font = "Microsoft YaHei"
+# 英文字幕字体；留空则用中文字体。字体缺失时由 fontconfig 自动回退
+subtitle_font_en = "Arial"
+# 字体文件绝对路径（用于按真实字形测量行宽；留空则按字体名探测系统目录）
+subtitle_font_file = ""
+subtitle_font_en_file = ""
 # 是否烧录字幕
 burn_subtitle = true
 # 图片素材单次片段最长秒数
 max_clip_seconds = 6
+# 允许的画面/配音偏差上限（秒）；超过则判定合成失败，不输出错位成片
+max_av_drift_seconds = 0.5

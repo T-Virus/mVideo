@@ -40,15 +40,9 @@ CONTENT_TYPES: dict[str, dict[str, Any]] = {
 }
 
 
-# CosyVoice3 实测语速：中文约 9.3 字/秒，英文约 2.8 词/秒（约 13 字符/秒）。
-# 脚本字数必须按真实语速倒推，否则按 4 字/秒写出来的稿子只有目标时长的一半。
-SPEECH_RATE = {"zh_chars": 9.3, "en_chars": 13.0}
-
-
-def script_chars(seconds: int, lang: str = "zh") -> int:
-    """按目标时长倒推口播字数。"""
-    rate = SPEECH_RATE["en_chars"] if lang == "en" else SPEECH_RATE["zh_chars"]
-    return max(20, int(seconds * rate))
+# 注意：推荐时长只是运营建议，不是必须达成的硬指标。
+# 脚本按主题自然写完整，成片时长 = 配音真实时长（正常语速，不加速）；
+# 有偏差时调整的是画面分段长度，绝不倒推字数删改文案、删字幕或提高播报速率。
 
 
 def get(key: str) -> dict[str, Any]:

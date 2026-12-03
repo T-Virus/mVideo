@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import atexit
-import logging
 import os
 import subprocess
 import time
@@ -16,10 +15,12 @@ from typing import Callable
 from urllib.parse import urlparse
 
 import requests
+from loguru import logger
 
 from .config import Config
 
-logger = logging.getLogger(__name__)
+# 统一走 loguru：与流水线共享格式、任务 ID 上下文和轮转文件。
+logger = logger.bind(component="cosyvoice")
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _child_proc: subprocess.Popen[bytes] | None = None

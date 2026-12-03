@@ -23,6 +23,7 @@ from loguru import logger
 
 from offline_client.config import Config
 from offline_client.pipeline import Pipeline
+from offline_client.utils import atomic_write_text
 
 ROOT = Path(__file__).resolve().parent
 
@@ -197,7 +198,7 @@ def cmd_calibrate_download(args: argparse.Namespace) -> int:
             logger.warning(f"config.toml 缺少 {key}，请手动添加")
     if not found:
         return 1
-    cfg_path.write_text(text, encoding="utf-8")
+    atomic_write_text(cfg_path, text)
     print(f"\n屏幕实际分辨率：{screen_w}x{screen_h}")
     for key, x, y in base_pairs:
         print(f"  {key} = [{x}, {y}]")

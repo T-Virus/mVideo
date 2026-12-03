@@ -22,6 +22,7 @@ from offline_client.tts import CosyVoiceClient  # noqa: E402
 from offline_client.media import copy_uploads  # noqa: E402
 from offline_client.pipeline import Pipeline  # noqa: E402
 from offline_client.task import ACTIVE_STATES, TaskController, TaskState  # noqa: E402
+from offline_client.utils import video_job_dir  # noqa: E402
 
 st.set_page_config(page_title="离线视频客户端", page_icon="🎬", layout="wide")
 cfg = Config()
@@ -134,7 +135,8 @@ def _render_task_panel(
             st.rerun()
         if c3.button("刷新状态", key=f"{key_prefix}_refresh", use_container_width=True):
             st.rerun()
-        time.sleep(0.6)
+        # 音色探测已有 TTL 缓存，这里只降轮询频率，不再每次整页重跑都打服务
+        time.sleep(1.5)
         st.rerun()
     elif s.state == TaskState.COMPLETED:
         if result_renderer:
@@ -186,8 +188,9 @@ def _voice_options(mock: bool, lang: str = "zh") -> list[str]:
         for v in detected:
             if v and v not in options and _voice_lang(v) == lang:
                 options.append(v)
-    except Exception:
-        pass
+    except Exception as exc:
+        # 不再静默吞掉：用户需要知道当前用的是内置兜底列表
+        st.session_state["_voice_probe_error"] = str(exc)
     return options
 
 
@@ -285,7 +288,10 @@ def page_create() -> None:
                 if ok:
                     st.rerun()
         _render_task_panel(hot_ctrl, result_renderer=_render_hot_result, key_prefix="hot")
-        data = st.session_state.get("hot_result") or service.cached()
+        data = st.session_state.get("hot_result")
+        if data and str(data.get("category") or "") not in ("", str(cat or "").strip()):
+            data = None  # 换了内容方向，不能沿用上一个方向的结果
+        data = data or service.cached(cat)
         if data:
             st.caption(f"来源：{data.get('data_source', '')} · 时间：{data.get('generated_at', '')}")
             options = [f"{i}. {t['title']}" for i, t in enumerate(data["topics"], 1)]
@@ -303,15 +309,20 @@ def page_create() -> None:
     st.subheader("2 · 设置视频")
     col1, col2 = st.columns([1, 1])
     ctype = col1.selectbox(
-        "内容类型（决定时长和分镜数）",
+        "内容类型（参考时长与分镜数）",
         options=list(CONTENT_TYPES.keys()),
         format_func=lambda k: f"{CONTENT_TYPES[k]['label']}（{CONTENT_TYPES[k]['min']}-{CONTENT_TYPES[k]['max']}s）",
         key="gen_content_type",
     )
     plan = resolve_content_type(cfg, override=ctype)
     col1.caption(
-        f"推荐 {plan['recommended']}s · {plan['logic']} · 自动 {plan['shots']} 个分镜"
+        f"参考 {plan['recommended']}s（非硬性目标，实际时长以配音为准）· {plan['logic']} · 自动 {plan['shots']} 个分镜"
     )
+    if st.session_state.pop("_voice_probe_error", None):
+        st.caption(
+            "音色探测失败，当前显示内置候选列表；"
+            "可到「环境检查」确认 CosyVoice 服务状态后重试。"
+        )
     voices = _voice_options(mock=False, lang="zh")
     speaker = col2.selectbox(
         "中文配音音色", voices, key="gen_speaker",
@@ -378,11 +389,16 @@ def page_create() -> None:
 
 # ---------------------------------------------------------------- 成片库
 def _delete_video(path: Path, cache_dir: Path | None = None) -> None:
+    """删除成片、渲染元信息及对应任务目录，避免重新生成时旧缓存让成片复活。"""
+    import shutil
+
+    job = cache_dir or video_job_dir(path, cfg)
+    meta = path.parent / f".{path.stem}.render.json"
     try:
         path.unlink(missing_ok=True)
-        if cache_dir and cache_dir.is_dir():
-            import shutil
-            shutil.rmtree(cache_dir, ignore_errors=True)
+        meta.unlink(missing_ok=True)
+        if job and Path(job).is_dir():
+            shutil.rmtree(job, ignore_errors=True)
     except OSError as exc:
         st.error(f"删除失败：{exc}")
 

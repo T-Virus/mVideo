@@ -1,8 +1,8 @@
-# 复用 MoneyPrinterTurbo 项目 .venv（Python 3.11）即可，以下依赖已装：
-#   requests, loguru, toml, imageio-ffmpeg, Pillow, streamlit, pyautogui, pyperclip
-# 如需独立环境：
-#   python -m venv .venv
-#   .venv\Scripts\python.exe -m pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+# 客户端依赖（Python 3.11），与 CosyVoice 运行时环境相互独立。
+# 推荐用 setup_cosy_env.bat 一次性安装 CosyVoice + 本文件；也可手动创建独立环境：
+#   python -m venv .venv-cosy
+#   .venv-cosy\Scripts\python.exe -m pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+# FFmpeg 二进制由 imageio-ffmpeg 提供，无需系统安装。
 
 requests>=2.31.0
 loguru>=0.7.2

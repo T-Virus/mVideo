@@ -1,5 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "offline-client"
 version = "0.1.0"
 description = "Offline video client with bundled CosyVoice runtime"
 requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31.0",
+    "loguru>=0.7.2",
+    "toml>=0.10.2",
+    "imageio-ffmpeg>=0.5.1",
+    "Pillow>=10.2.0",
+    "streamlit>=1.30.0",
+    "pyautogui>=0.9.54",
+    "pyperclip>=1.8.2",
+]
+
+[tool.setuptools]
+packages = ["offline_client"]
