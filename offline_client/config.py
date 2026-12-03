@@ -7,7 +7,9 @@ import toml
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
+# 打包版把可写配置与产物放在 exe 同级的 client_data；源码运行仍使用项目根目录。
+_OVERRIDE_ROOT = os.environ.get("MVIDEO_DATA_DIR", "").strip()
+ROOT = Path(_OVERRIDE_ROOT).expanduser().resolve() if _OVERRIDE_ROOT else Path(__file__).resolve().parent.parent
 STORAGE = ROOT / "storage"
 CONFIG_PATH = ROOT / "config.toml"
 

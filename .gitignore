@@ -11,6 +11,9 @@ venv/
 
 # 运行时产物（由程序自动生成，不入库）
 storage/
+dist/
+offline_client/__pycache__/
+CosyVoice/pretrained_models/
 
 # 日志与临时文件
 *.log
@@ -19,3 +22,5 @@ storage/
 Thumbs.db
 .workbuddy/
 .workbuddy/memory/
+release/
+build/

@@ -1,9 +1,11 @@
 @echo off
 cd /d "%~dp0"
 
-where uv >nul 2>nul
+set "UV=uv"
+if exist "%~dp0uv.exe" set "UV=%~dp0uv.exe"
+where %UV% >nul 2>nul
 if errorlevel 1 (
-    echo [ERROR] uv not found in PATH. Install uv first.
+    echo [ERROR] %UV% not found. Keep uv.exe next to this script or install %UV% first.
     pause
     exit /b 1
 )
@@ -14,7 +16,7 @@ echo Python 3.11 + CUDA 12.1 torch
 echo ============================================
 echo.
 
-uv python install 3.11
+%UV% python install 3.11
 
 dir ".venv-cosy\Scripts\python.exe" >nul 2>nul
 if errorlevel 1 goto CREATE_VENV
@@ -23,11 +25,11 @@ if not errorlevel 1 goto SKIP_VENV
 rmdir /s /q .venv-cosy
 
 :CREATE_VENV
-uv venv --python 3.11 .venv-cosy
+%UV% venv --python 3.11 .venv-cosy
 
 :SKIP_VENV
-uv pip install --python .venv-cosy\Scripts\python.exe "setuptools==68.2.2" wheel
-uv pip install --no-build-isolation --index-strategy unsafe-best-match --python .venv-cosy\Scripts\python.exe -r CosyVoice\requirements.txt
+%UV% pip install --python .venv-cosy\Scripts\python.exe "setuptools==68.2.2" wheel
+%UV% pip install --no-build-isolation --index-strategy unsafe-best-match --python .venv-cosy\Scripts\python.exe -r CosyVoice\requirements.txt
 
 if errorlevel 1 (
     echo [WARN] Some CosyVoice packages may have failed to install.
@@ -37,7 +39,7 @@ if errorlevel 1 (
 
 echo.
 echo Installing client dependencies (requirements.txt) ...
-uv pip install --python .venv-cosy\Scripts\python.exe -r requirements.txt
+%UV% pip install --python .venv-cosy\Scripts\python.exe -r requirements.txt
 
 if errorlevel 1 (
     echo [ERROR] Client dependencies failed to install.
