@@ -65,17 +65,20 @@ class TaskStateMachineTests(unittest.TestCase):
         """优雅停止：当前步骤跑完、下个 checkpoint 才停；继续后从头重跑并复用缓存语义。"""
         ctrl = TaskController()
         gate = threading.Event()
+        entered = threading.Event()
         runs = []
 
         def job(*, controller):
             runs.append(1)
             controller.checkpoint(1, 3, "步骤1")
+            entered.set()
             gate.wait(2)
             controller.checkpoint(2, 3, "步骤2")  # stop 信号在这里生效
             controller.checkpoint(3, 3, "步骤3")
             return "done"
 
         ctrl.start(job, topic="停止任务")
+        self.assertTrue(entered.wait(2), "任务应进入可暂停步骤")
         self.assertTrue(ctrl.stop())
         self.assertEqual(ctrl.status.state, TaskState.STOPPING)
         self.assertFalse(ctrl.stop(), "STOPPING 期间重复 stop 应无效")
@@ -256,6 +259,10 @@ class TaskPanelRenderTests(unittest.TestCase):
     def _run_with(self, state: TaskState, result=None):
         stub = StubController(state, result)
         self.at.session_state["task_ctrl"] = stub
+        # 上个用例完成后会跳到作品库；每次都先回到创作页再测面板状态
+        self.at.session_state["pending_nav"] = "✨ 创作"
+        if "lib_jumped_job" in self.at.session_state:
+            del self.at.session_state["lib_jumped_job"]
         self.at.run()
         self.assertEqual([e.message for e in self.at.exception], [], f"{state} 面板渲染报错")
         return stub
@@ -292,14 +299,38 @@ class TaskPanelRenderTests(unittest.TestCase):
         self.at.run()
         self.assertIn("retry", stub.calls)
 
-    def test_completed_panel_shows_video_and_metrics(self):
+    def test_completed_redirects_to_library_without_video(self):
         self._run_with(TaskState.COMPLETED, _fake_result(self.video))
-        # AppTest 不暴露 st.video 元素，但 _run_with 已断言零异常：
-        # 若成片路径无效会抛 MediaFileStorageError，这里等价于验证播放器渲染成功。
+        self.assertEqual(self.at.session_state["current_nav"], "🎞️ 作品库")
         labels = [b.label for b in self.at.button]
-        self.assertIn("⬇️ 打开成品文件夹", labels)
-        self.assertIn("➕ 再做一条", labels)
-        self.assertTrue(any("视频时长" in m.label for m in self.at.metric))
+        self.assertNotIn("⬇️ 打开成品文件夹", labels)
+        self.assertNotIn("➕ 再做一条", labels)
+        self.assertFalse(any("视频时长" in m.label for m in self.at.metric))
+
+    def test_can_switch_back_to_create_after_redirect(self):
+        """完成后跳到作品库，用户切回创作页不能被完成态再次弹走。"""
+        self._run_with(TaskState.COMPLETED, _fake_result(self.video))
+        self.at.session_state["pending_nav"] = "✨ 创作"
+        self.at.run()
+        self.assertEqual(self.at.session_state["current_nav"], "✨ 创作")
+        self.assertEqual([e.message for e in self.at.exception], [])
+        self.assertTrue(self.at.text_input, "创作表单应可继续使用")
+
+    def test_create_navigation_stays_after_real_empty_controller_job_id(self):
+        """真实任务的控制器 job_id 为空，切回创作页后不能被完成态再次弹走。"""
+        result = _fake_result(self.video)
+        self._run_with(TaskState.COMPLETED, result)
+        # 模拟真实 TaskController：WebUI start() 未传 job_id，因此完成快照中为空。
+        self.at.session_state["task_ctrl"]._status.job_id = ""
+        self.at.session_state["pending_nav"] = "✨ 创作"
+        self.at.run()
+        self.assertEqual(self.at.session_state["current_nav"], "✨ 创作")
+        self.assertTrue(self.at.text_input, "切回创作页后表单应可编辑")
+        # 即使用户在导航栏再次点击创作，也必须停留在创作页。
+        self.at.pills(key="main_nav").set_value("✨ 创作").run()
+        self.assertEqual(self.at.session_state["current_nav"], "✨ 创作")
+        self.assertEqual([e.message for e in self.at.exception], [])
+        self.assertTrue(self.at.button(key="video_generate").disabled)
 
     def test_idle_after_discard_returns_to_wizard(self):
         stub = self._run_with(TaskState.FAILED)

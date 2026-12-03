@@ -135,7 +135,15 @@ class ResultPanelTests(unittest.TestCase):
     def _run_with(self, result):
         stub = _StubController(result)
         self.at.session_state["task_ctrl"] = stub
+        # 上个用例完成后会跳到作品库；每次都先回到创作页再测完成态
+        self.at.session_state["pending_nav"] = "✨ 创作"
+        if "lib_jumped_job" in self.at.session_state:
+            del self.at.session_state["lib_jumped_job"]
         self.at.run()
+        self.assertEqual(
+            self.at.session_state["current_nav"], "🎞️ 作品库",
+            "创作完成后应直接跳到作品库",
+        )
         self.assertEqual(
             [e.message for e in self.at.exception], [], "结果面板渲染报错"
         )

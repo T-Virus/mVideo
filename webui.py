@@ -328,71 +328,14 @@ def _render_hot_result(found: dict) -> None:
 
 # ---------------------------------------------------------------- 结果展示
 def _render_result(result) -> None:
-    st.markdown(
-        '<div class="card" style="border-color:#CFE0B0;background:#EDF3DC">'
-        f'<b style="color:#4F752C">🎉 做好了：{result.title}</b></div>',
-        unsafe_allow_html=True,
-    )
-    st.video(result.video)
-    if result.bilingual and result.video_en:
-        st.markdown('<span class="chip en">英文版</span>', unsafe_allow_html=True)
-        st.video(result.video_en)
+    """创作完成后直接跳到作品库，不在创作页停留展示视频。"""
+    st.session_state["lib_jumped_job"] = result.job_id
     en_warning = str(result.engine.get("english_warning") or "")
     if result.bilingual and not result.video_en:
-        # 双语任务只出中文时，不能让界面看起来「一切正常」
-        st.markdown(
-            '<div class="card" style="border-color:#E4CBAE;background:#FBF4E6">'
-            '<b style="color:#9A6338">⚠️ 英文版这次没生成</b><br>'
-            '中文版已经做好了。点下面的按钮只补做英文版，'
-            '中文脚本、素材和配音都会自动复用，不用重新等一遍。</div>',
-            unsafe_allow_html=True,
-        )
-        if en_warning:
-            st.caption(f"原因：{en_warning}")
-        if st.button(
-            "🔁 补做英文版", key="result_fix_en",
-            type="primary", use_container_width=True,
-        ):
-            if _controller().rerun():
-                st.rerun()
-            else:
-                st.error("现在没法重跑，请先等当前任务结束。")
-    elif en_warning:
-        st.warning(en_warning)
-
-    c1, c2, c3 = st.columns(3)
-    c1.metric("视频时长", f"{result.duration}s")
-    c2.metric("画面数量", result.shots)
-    c3.metric("总用时", f"{result.elapsed}s")
-
-    align = result.engine.get("alignment") or {}
-    if align:
-        with st.expander("📋 看看这次的制作明细"):
-            report = (
-                f"配音音色：{align.get('speaker', '')} · 主题契合度：{align.get('topic_relevance', 0):.0%}\n\n"
-                + f"分镜 {align['shots']} / 素材 {align['assets']} / 配音 {align['voice_segments']} 段"
-                + f" / 字幕 {align.get('subtitle_entries', 0)} 条\n\n"
-                + f"音频 {align['audio_seconds']}s · 视频 {align['video_seconds']}s"
-                + (f"\n英文版：{align['english']}" if align.get("english") else "")
-            )
-            st.caption(report)
-            if not result.engine.get("aligned"):
-                st.warning("本轮各阶段没有完全对齐，建议打开「重新生成」再做一次。")
-    if result.engine.get("asset_warning"):
-        st.warning(result.engine["asset_warning"])
-
-    a, b = st.columns(2)
-    if a.button("⬇️ 打开成品文件夹", key="result_open_dir", use_container_width=True):
-        import subprocess
-        folder = str(Path(result.video).resolve().parent)
-        if sys.platform == "win32":
-            subprocess.Popen(["explorer", folder])
-        else:
-            subprocess.Popen(["open", folder])
-    if b.button("➕ 再做一条", key="result_new", use_container_width=True):
-        ctrl = _controller()
-        ctrl.reset()
-        st.rerun()
+        st.session_state["lib_fix_en"] = en_warning or "英文版这次没生成"
+    else:
+        st.session_state.pop("lib_fix_en", None)
+    _goto("🎞️ 作品库")
 
 
 @st.fragment(run_every=1.0)
@@ -540,7 +483,19 @@ def page_create() -> None:
     _hero("今天想做什么视频？", "写一个主题，点一下生成，剩下的交给我们。")
 
     ctrl = _controller()
-    if ctrl.status.state != TaskState.IDLE:
+    # 已完成的作品已经跳到作品库展示；用户切回创作页时直接给表单，
+    # 不能再走完成态，否则会被 _render_result 反复弹回作品库。
+    # 控制器状态保留，作品库里的「补做英文版」仍可 rerun 复用上次参数。
+    completed_result = ctrl.status.result
+    # 控制器 status.job_id 是调用方可选传入的字段，正常 WebUI 任务并未传它；
+    # 必须以实际结果 Result.job_id 判断是否已展示，否则用户切回创作页会被
+    # 完成态再次触发 _render_result，瞬间弹回作品库，表现为“界面不响应”。
+    redirected = (
+        ctrl.status.state == TaskState.COMPLETED
+        and completed_result is not None
+        and st.session_state.get("lib_jumped_job") == completed_result.job_id
+    )
+    if ctrl.status.state != TaskState.IDLE and not redirected:
         with st.container(border=True):
             _render_task_panel(ctrl, key_prefix="video")
         return
@@ -743,6 +698,26 @@ def _lib_card(sid: str, slot: str, label: str, item: tuple[Path, str]) -> None:
 
 def page_library() -> None:
     _hero("我的作品", "所有做好的视频都在这里，点开就能看。")
+    # 创作完成后直接跳到这里；双语只出中文时，补做入口保留在本页顶部
+    fix_warning = st.session_state.get("lib_fix_en", "")
+    if fix_warning:
+        st.markdown(
+            '<div class="card" style="border-color:#E4CBAE;background:#FBF4E6">'
+            '<b style="color:#9A6338">⚠️ 英文版这次没生成</b><br>'
+            '中文版已经做好了。点下面的按钮只补做英文版，'
+            '中文脚本、素材和配音都会自动复用，不用重新等一遍。</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption(f"原因：{fix_warning}")
+        if st.button(
+            "🔁 补做英文版", key="result_fix_en",
+            type="primary", use_container_width=True,
+        ):
+            st.session_state.pop("lib_fix_en", None)
+            if _controller().rerun():
+                _goto("✨ 创作")
+            else:
+                st.error("现在没法重跑，请先等当前任务结束。")
     out_dir = cfg.path_for("output")
     videos = sorted(
         (p for p in out_dir.glob("*.mp4") if p.stat().st_size > 10_000),
@@ -923,6 +898,10 @@ PAGES = {
 def main() -> None:
     _inject_theme()
     pending = st.session_state.pop("pending_nav", "")
+    if pending in MENUS:
+        # st.pills 绑了 key="main_nav"，必须在创建 widget 前清掉旧值，default 才生效；
+        # 运行时直接赋值该 key 会被 Streamlit 拒绝。
+        st.session_state.pop("main_nav", None)
     default = pending if pending in MENUS else st.session_state.get("current_nav", MENUS[0])
     nav = st.pills(
         "功能导航", MENUS, default=default, key="main_nav",

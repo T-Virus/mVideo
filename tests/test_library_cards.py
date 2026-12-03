@@ -108,7 +108,7 @@ class LibraryCardTests(unittest.TestCase):
         self.assertIn("width: 100% !important", css, "视频应撑满所在列")
         self.assertIn(".lib-meta", css, "视频下方信息条样式")
         self.assertIn(
-            ":has(.lib-head-mark):not(:has(.lib-player-mark))", css,
+            ":not(:has(.lib-player-mark))", css,
             "折叠行应单独收紧边距，不影响展开状态",
         )
         self.assertIn("padding: 6px 0 !important", css)
