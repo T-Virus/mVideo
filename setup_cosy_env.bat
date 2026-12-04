@@ -1,14 +1,31 @@
 @echo off
 cd /d "%~dp0"
 
-set "UV=uv"
-if exist "%~dp0uv.exe" set "UV=%~dp0uv.exe"
-where %UV% >nul 2>nul
-if errorlevel 1 (
-    echo [ERROR] %UV% not found. Keep uv.exe next to this script or install %UV% first.
-    pause
-    exit /b 1
-)
+rem Prefer bundled uv.exe; fall back to a system-wide uv. Verify it actually runs.
+set "UV=%~dp0uv.exe"
+if exist "%UV%" goto UV_CHECK
+set "UV=uv.exe"
+where uv.exe >nul 2>nul
+if not errorlevel 1 goto UV_CHECK
+echo [ERROR] uv not found. Neither client_data\uv.exe nor a system uv.exe is available.
+echo         The bundled uv.exe may be missing from your extraction:
+echo         1. Re-extract the FULL zip package (do not copy single files).
+echo         2. Check Windows Defender quarantine / protection history and restore uv.exe,
+echo            then add the client_data folder to the exclusion list.
+echo         3. Or install uv once in a terminal:  powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
+pause
+exit /b 1
+
+:UV_CHECK
+"%UV%" --version >nul 2>nul
+if not errorlevel 1 goto UV_OK
+echo [ERROR] uv.exe exists but cannot be executed: %UV%
+echo         Windows may have blocked the downloaded file:
+echo         Right-click uv.exe - Properties - tick "Unblock" - OK, then re-run this script.
+echo         If it still fails, check Windows Defender quarantine history and restore it.
+pause
+exit /b 1
+:UV_OK
 
 echo ============================================
 echo CosyVoice runtime setup for OfflineClient
@@ -16,7 +33,7 @@ echo Python 3.11 + CUDA 12.1 torch
 echo ============================================
 echo.
 
-%UV% python install 3.11
+"%UV%" python install 3.11
 
 dir ".venv-cosy\Scripts\python.exe" >nul 2>nul
 if errorlevel 1 goto CREATE_VENV
@@ -25,11 +42,11 @@ if not errorlevel 1 goto SKIP_VENV
 rmdir /s /q .venv-cosy
 
 :CREATE_VENV
-%UV% venv --python 3.11 .venv-cosy
+"%UV%" venv --python 3.11 .venv-cosy
 
 :SKIP_VENV
-%UV% pip install --python .venv-cosy\Scripts\python.exe "setuptools==68.2.2" wheel
-%UV% pip install --no-build-isolation --index-strategy unsafe-best-match --python .venv-cosy\Scripts\python.exe -r CosyVoice\requirements.txt
+"%UV%" pip install --python .venv-cosy\Scripts\python.exe "setuptools==68.2.2" wheel
+"%UV%" pip install --no-build-isolation --index-strategy unsafe-best-match --python .venv-cosy\Scripts\python.exe -r CosyVoice\requirements.txt
 
 if errorlevel 1 (
     echo [WARN] Some CosyVoice packages may have failed to install.
@@ -39,7 +56,7 @@ if errorlevel 1 (
 
 echo.
 echo Installing client dependencies (requirements.txt) ...
-%UV% pip install --python .venv-cosy\Scripts\python.exe -r requirements.txt
+"%UV%" pip install --python .venv-cosy\Scripts\python.exe -r requirements.txt
 
 if errorlevel 1 (
     echo [ERROR] Client dependencies failed to install.
@@ -57,7 +74,7 @@ if exist "CosyVoice\pretrained_models\Fun-CosyVoice3-0.5B\llm.pt" (
 )
 echo Downloading FunAudioLLM/Fun-CosyVoice3-0.5B-2512 from ModelScope ...
 echo This may take a while. Re-run this script anytime to resume.
-%UV% pip install --python .venv-cosy\Scripts\python.exe modelscope
+"%UV%" pip install --python .venv-cosy\Scripts\python.exe modelscope
 .venv-cosy\Scripts\python.exe -c "from modelscope import snapshot_download; snapshot_download('FunAudioLLM/Fun-CosyVoice3-0.5B-2512', local_dir='CosyVoice/pretrained_models/Fun-CosyVoice3-0.5B')"
 if errorlevel 1 (
     echo [ERROR] Model download failed. Check your network and re-run this script.
