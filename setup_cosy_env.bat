@@ -64,6 +64,17 @@ if errorlevel 1 (
     exit /b 1
 )
 
+rem gradio 5.4.0 needs starlette with on_startup support; newer starlette (1.x)
+rem removed it and crashes CosyVoice webui at startup. Force-pin the web stack.
+echo.
+echo Pinning web stack (fastapi/starlette/uvicorn) for gradio 5.4.0 ...
+"%UV%" pip install --python .venv-cosy\Scripts\python.exe "fastapi==0.115.6" "starlette==0.41.3" "uvicorn==0.30.0"
+if errorlevel 1 (
+    echo [ERROR] Failed to pin fastapi/starlette/uvicorn versions.
+    pause
+    exit /b 1
+)
+
 echo.
 echo ============================================
 echo Step 2/2: CosyVoice model (~10GB download)
