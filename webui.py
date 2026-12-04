@@ -854,7 +854,7 @@ def page_status() -> None:
                     ok2, msg2 = svc.ensure_started()
                 (st.success if ok2 else st.error)(msg2)
                 st.rerun()
-            if not svc.runtime_ready and c2.button("🧰 初始化环境（仅一次）", key="svc_setup", use_container_width=True):
+            if not (svc.runtime_ready and svc.models_ready) and c2.button("🧰 初始化环境（仅一次）", key="svc_setup", use_container_width=True):
                 box = st.empty()
                 text = ""
                 for line in svc.setup_environment_stream():
@@ -865,7 +865,8 @@ def page_status() -> None:
     with st.expander("❓ 遇到问题？常见解决办法"):
         st.markdown("""
 - **找不到豆包窗口**：先打开并登录豆包桌面版，生成期间不要动鼠标。
-- **配音引擎没准备好**：点上面的「初始化环境」，只需要一次（首次约 2.5GB）。
+- **配音引擎没准备好**：点上面的「初始化环境」，只需要一次：自动安装推理环境（约 2.5GB）
+  并从 ModelScope 下载语音模型（约 10GB），全程无需手动操作，中断后可重复点击续传。
 - **复制 / 下载按钮点不中**：先让豆包生成一条回复和一张图，运行
   `.venv-cosy\\Scripts\\python.exe main.py calibrate-buttons`，按提示把鼠标依次停在
   回复正文、复制按钮、图片中心、下载按钮上；模板会自动保存，之后由视觉定位精确点击。

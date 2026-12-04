@@ -47,6 +47,31 @@ if errorlevel 1 (
     exit /b 1
 )
 
+echo.
+echo ============================================
+echo Step 2/2: CosyVoice model (~10GB download)
+echo ============================================
+if exist "CosyVoice\pretrained_models\Fun-CosyVoice3-0.5B\llm.pt" (
+    echo [OK] Model already exists, skip download.
+    goto MODEL_DONE
+)
+echo Downloading FunAudioLLM/Fun-CosyVoice3-0.5B-2512 from ModelScope ...
+echo This may take a while. Re-run this script anytime to resume.
+%UV% pip install --python .venv-cosy\Scripts\python.exe modelscope
+.venv-cosy\Scripts\python.exe -c "from modelscope import snapshot_download; snapshot_download('FunAudioLLM/Fun-CosyVoice3-0.5B-2512', local_dir='CosyVoice/pretrained_models/Fun-CosyVoice3-0.5B')"
+if errorlevel 1 (
+    echo [ERROR] Model download failed. Check your network and re-run this script.
+    pause
+    exit /b 1
+)
+if not exist "CosyVoice\pretrained_models\Fun-CosyVoice3-0.5B\llm.pt" (
+    echo [ERROR] Model files still missing after download. Re-run this script.
+    pause
+    exit /b 1
+)
+:MODEL_DONE
+echo [OK] Model ready: CosyVoice\pretrained_models\Fun-CosyVoice3-0.5B
+
 .venv-cosy\Scripts\python.exe -c "import streamlit, loguru, toml, requests, PIL, imageio_ffmpeg, pyautogui, pyperclip; print('[OK] Client dependencies verified')"
 if errorlevel 1 (
     echo [ERROR] Client dependencies are still incomplete after installation.

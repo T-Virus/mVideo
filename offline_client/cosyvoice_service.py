@@ -91,6 +91,11 @@ class CosyVoiceService:
         return (self.root / ".venv-cosy" / "Lib" / "site-packages" / "torch").is_dir()
 
     @property
+    def models_ready(self) -> bool:
+        """模型权重是否已就位（初始化脚本会跳过已存在的下载）。"""
+        return (self.model_dir / "llm.pt").is_file()
+
+    @property
     def setup_bat(self) -> Path:
         local_bat = self.root / "setup_cosy_env.bat"
         return local_bat if local_bat.is_file() else self.root / "setup_env.bat"
@@ -113,8 +118,11 @@ class CosyVoiceService:
             return True, f"本地服务已就绪：{self.base}（由客户端自动管理）"
         if not self.webui_py.is_file():
             return False, f"未找到 CosyVoice 源码：{self.webui_py}"
-        if not self.model_dir.is_dir():
-            return False, f"未找到 CosyVoice 模型目录：{self.model_dir}"
+        if not self.models_ready:
+            return False, (
+                f"未找到 CosyVoice 模型：{self.model_dir}（约 10GB）"
+                " → 点击「初始化环境（仅一次）」自动从 ModelScope 下载，需联网并预留磁盘空间"
+            )
         if not self.runtime_ready:
             return False, (
                 f"运行环境未初始化或不完整：{self.venv_python} "
@@ -127,9 +135,9 @@ class CosyVoiceService:
 
     # ---------------------------------------------------------------- 初始化
     def setup_environment_stream(self) -> Iterator[str]:
-        """逐行输出初始化日志，供 Streamlit 实时展示。"""
-        if self.runtime_ready:
-            yield "CosyVoice 运行环境已就绪，无需重复初始化。\n"
+        """逐行输出初始化日志，供 Streamlit 实时展示（装环境 + 下载模型）。"""
+        if self.runtime_ready and self.models_ready:
+            yield "CosyVoice 运行环境与模型均已就绪，无需重复初始化。\n"
             return
         if not self.setup_bat.is_file():
             yield f"找不到初始化脚本：{self.setup_bat}\n"
@@ -152,14 +160,14 @@ class CosyVoiceService:
                 yield line
         code = proc.wait()
         yield f"初始化脚本退出码：{code}\n"
-        if code == 0 and self.runtime_ready:
+        if code == 0 and self.runtime_ready and self.models_ready:
             yield "运行环境就绪，之后生成视频会自动启动 CosyVoice。\n"
         else:
             yield "初始化未完成，请根据上方日志处理后重试。\n"
 
     def setup_environment(self) -> tuple[bool, str]:
         text = "".join(self.setup_environment_stream())
-        ok = self.runtime_ready and "运行环境就绪" in text
+        ok = self.runtime_ready and self.models_ready and "运行环境就绪" in text
         return ok, text[-3000:]
 
     # ---------------------------------------------------------------- 启动
@@ -196,8 +204,11 @@ class CosyVoiceService:
             return False, f"配置的 CosyVoice 地址不是本机地址，无法自动拉起：{self.base}"
         if not self.webui_py.is_file():
             return False, f"未找到 CosyVoice 源码：{self.webui_py}"
-        if not self.model_dir.is_dir():
-            return False, f"未找到 CosyVoice 模型目录：{self.model_dir}"
+        if not self.models_ready:
+            return False, (
+                "CosyVoice 模型未下载（约 10GB）。请在「环境状态」页点击"
+                "「初始化环境（仅一次）」，程序会自动从 ModelScope 下载模型。"
+            )
         if not self.runtime_ready:
             return False, (
                 "CosyVoice 运行环境未初始化或不完整。请在「环境状态」页点击"
