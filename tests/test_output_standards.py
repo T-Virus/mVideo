@@ -15,7 +15,7 @@ from pathlib import Path
 
 from offline_client import compose, subtitle
 from offline_client.config import Config
-from offline_client.doubao import looks_like_en_script, looks_like_zh_script
+from offline_client.assistant import looks_like_en_script, looks_like_zh_script
 from offline_client.hot_topics import looks_like_topics
 from offline_client.tts import Segment
 

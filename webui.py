@@ -27,7 +27,9 @@ from offline_client.assistant import (  # noqa: E402
 from offline_client.media import copy_uploads, probe_video_seconds  # noqa: E402
 from offline_client.pipeline import Pipeline  # noqa: E402
 from offline_client.task import ACTIVE_STATES, TaskController, TaskState  # noqa: E402
-from offline_client.utils import stable_id, suggest_clip_seconds, video_job_dir  # noqa: E402
+from offline_client.utils import (  # noqa: E402
+    slug, stable_id, suggest_clip_seconds, video_job_dir,
+)
 
 st.set_page_config(
     page_title="小视频工厂", page_icon="🎬", layout="centered",
@@ -286,10 +288,6 @@ def _goto(menu: str) -> None:
 
 
 # ---------------------------------------------------------------- 后台任务
-def _progress(placeholder, i: int, total: int, msg: str) -> None:
-    placeholder.progress(i / total, text=f"{msg}（{i}/{total}）")
-
-
 def _controller(key: str = "task_ctrl") -> TaskController:
     if key not in st.session_state:
         st.session_state[key] = TaskController()
@@ -319,16 +317,18 @@ def _pipeline_job(
     )
 
 
-def _render_hot_result(found: dict) -> None:
-    st.session_state["hot_result"] = found
-    st.success(f"找到了 {len(found.get('topics', []))} 个好选题")
-
-
 # ---------------------------------------------------------------- 结果展示
 def _render_result(result) -> None:
     """创作完成后直接跳到作品库，不在创作页停留展示视频。"""
     st.session_state["lib_jumped_job"] = result.job_id
     en_warning = str(result.engine.get("english_warning") or "")
+    # 没写英文稿是「这次不做英文版」，不是失败：给一句提示即可，不给补做按钮
+    # （补做会复用同一份无英文稿的参数，必然再次失败）。
+    en_skipped = str(result.engine.get("english_skipped") or "")
+    if en_skipped:
+        st.session_state["lib_en_notice"] = en_skipped
+    else:
+        st.session_state.pop("lib_en_notice", None)
     if result.bilingual and not result.video_en:
         st.session_state["lib_fix_en"] = en_warning or "英文版这次没生成"
     else:
@@ -538,10 +538,13 @@ def _script_node(
         "给 AI 的话（复制走，用任意 AI 客户端）",
         expanded=bool(cfg.get("manual", "prompt_expanded", False)),
     ):
-        st.text_area("提示词", value=prompt, height=170, key=f"prompt_box_{lang}", label_visibility="collapsed")
-        if st.button("📋 全选复制", key=f"prompt_copy_{lang}", use_container_width=True):
-            st.code(prompt, language="text")
-            st.caption("在上面文本框里全选复制，粘到任意 AI 客户端即可。")
+        # 绑定 key 后 value 只在首次创建生效：主题/时长变了或框被清空时要主动同步，
+        # 否则展开后看到的还是旧提示词或空白，没内容可复制
+        cur_prompt = str(st.session_state.get(f"prompt_box_{lang}") or "")
+        if st.session_state.get(f"_prompt_sig_{lang}") != prompt or not cur_prompt.strip():
+            st.session_state[f"prompt_box_{lang}"] = prompt
+            st.session_state[f"_prompt_sig_{lang}"] = prompt
+        st.text_area("提示词", height=170, key=f"prompt_box_{lang}", label_visibility="collapsed")
 
     reply = st.text_area(
         "把 AI 的回复粘到这里", height=120, key=f"reply_box_{lang}",
@@ -629,7 +632,7 @@ def _script_node(
         zh_cap, en_cap = (line, other_cap) if lang == "zh" else (other_cap, line)
         hint = suggest_clip_seconds(zh_cap, en_cap)
         if hint:
-            st.caption(f"这段画面建议约 {hint:.1f} 秒（配音按正常语速，不会变速）")
+            st.caption(f"这段画面建议约 {hint:.1f} 秒")
     hashtags = st.text_input(
         "话题标签（逗号隔开）",
         value=", ".join(str(t) for t in state.get("hashtags", []) if t),
@@ -768,8 +771,11 @@ def _card_topic(no: int) -> tuple[str, str, str]:
                 else:
                     cat = str(cat_choice).strip()
                 svc = HotTopicService(cfg)
-                # 绑定 key 的控件 value 不会自动刷新，方向变了要主动同步提示词
-                if st.session_state.get("_hot_prompt_cat") != cat:
+                # 绑定 key 的控件 value 不会自动刷新：方向变了、或框被清空
+                # （复制时全选误删）都要主动重新生成，避免展开时无内容可复制
+                cur_prompt = str(st.session_state.get("hot_prompt_box") or "")
+                if (st.session_state.get("_hot_prompt_cat") != cat
+                        or (cat and not cur_prompt.strip())):
                     st.session_state["hot_prompt_box"] = svc.prompt(cat) if cat else ""
                     st.session_state["_hot_prompt_cat"] = cat
                 st.text_area(
@@ -809,7 +815,7 @@ def _card_media(no: int, *, video_first: bool) -> tuple[list[str], list[float | 
     """画面节点：上传 + 缩略图排序。模式 B 额外量出每段视频的真实时长。"""
     with st.container(border=True):
         if video_first:
-            _step(no, "上传你的视频", "可传一段或多段视频；先按视频总时长写旁白，配好音后自动按每句时长切画面，配音永不变速")
+            _step(no, "上传你的视频", "一段或多段都行；配好音后自动按每句时长切画面")
         else:
             _step(no, "加上画面", "选几张图片或视频，顺序可以调")
         clip_recommend: list[float] = []
@@ -822,30 +828,21 @@ def _card_media(no: int, *, video_first: bool) -> tuple[list[str], list[float | 
                 st.caption(
                     f"按现在的字幕，建议上传 {len(hints)} 段画面："
                     + " / ".join(f"第{i + 1}段约 {h:.1f} 秒" for i, h in enumerate(hints))
-                    + f"。合计约 {total:.0f} 秒。"
+                    + f"。合计约 {total:.0f} 秒。时长照每句下方的提示拍就行。"
                 )
-                st.caption("每句下方的镜头和画面要求，照着拍就行；时长按中英文字幕较长的一版估算，配音永不变速，画面会自动适配。")
         files = _local_files_from_ui()
         seconds = probe_video_seconds(files) if video_first else None
         ordered = _asset_sorter(files, seconds, recommend=clip_recommend)
         if ordered and video_first:
             video_seconds = [s for s in (seconds or []) if s]
-            all_video = len(video_seconds) == len(ordered) and len(ordered) > 0
             if video_seconds:
                 total = sum(video_seconds)
                 src_txt = (
-                    f"量到 {len(video_seconds)} 段视频、共约 {total:.1f} 秒，会按顺序拼起来"
-                    if all_video and len(video_seconds) > 1
-                    else f"量到视频约 {video_seconds[0]:.1f} 秒"
+                    f"共 {len(video_seconds)} 段视频、约 {total:.1f} 秒，会按顺序拼起来。"
+                    if len(video_seconds) > 1
+                    else f"视频约 {video_seconds[0]:.1f} 秒。"
                 )
-                st.caption(
-                    src_txt + "。先按这个总时长写旁白，配好音后按每句真实时长自动切画面；"
-                    "配音按正常语速，不会变速。"
-                )
-            st.caption(
-                "生成时会按每句旁白的实际长短切开、去掉原声，再把这句话配上去；"
-                "不需要你手动切。"
-            )
+                st.caption(src_txt + "配好音后按每句时长自动切画面，不用你手动切。")
         elif ordered:
             st.caption(f"已确认 {len(ordered)} 个画面，按这个顺序配到每句话。")
     return ordered, seconds
@@ -859,7 +856,7 @@ def _card_script(
     """稿子节点：风格、逐句可编辑脚本、音色、英文开关、更多设置。"""
     out: dict = {}
     with st.container(border=True):
-        _step(no, "让 AI 帮你写稿（可选）", "不写也行，直接传画面就能出片")
+        _step(no, "让 AI 帮你写稿", "不写也行——勾「先看看效果」就能直接出片")
         ctype = str(st.session_state.get("gen_content_type") or "talk")
         ctype = st.pills(
             "视频风格", options=list(CONTENT_TYPES.keys()),
@@ -882,19 +879,15 @@ def _card_script(
                 src_txt = "一段视频" if len(ordered) == 1 else f"{len(ordered)} 段视频拼起来"
                 st.caption(
                     f"{src_txt}约 {total_sec:.0f} 秒，按「{plan['label']}」分成 {shots_n} 句，"
-                    f"每句约 {total_sec / shots_n:.1f} 秒。先按这个长度写旁白，"
-                    "配好音后按每句真实时长自动切画面；配音正常语速，不会变速。"
+                    f"每句约 {total_sec / shots_n:.1f} 秒。照这个长度写旁白就行。"
                 )
             else:
                 plan["shots"] = len(ordered) if ordered else int(plan.get("shots") or 6)
                 per_shot_eff = per_shot
-                st.caption(
-                    f"{len(ordered)} 个画面配 {plan['shots']} 句话。" +
-                    "稿子按画面长短写，配音用正常语速。"
-                )
+                st.caption(f"{len(ordered)} 个画面配 {plan['shots']} 句话，稿子按画面长短写。")
         else:
             per_shot_eff = per_shot
-            st.caption(f"大约 {plan['recommended']} 秒 · {plan['shots']} 个画面（时长以配音为准，不会删改文案）")
+            st.caption(f"大约 {plan['recommended']} 秒 · {plan['shots']} 个画面")
         script_data = _script_node(
             topic=topic, plan=plan, keywords=keywords, context=context, ctype=ctype,
             per_shot_seconds=per_shot_eff,
@@ -913,7 +906,7 @@ def _card_script(
         speaker_en = str(cfg.get("cosyvoice", "speaker_en", "English Female") or "English Female")
         en_data = None
         if bilingual:
-            with st.expander("英文稿（可选，AI 写或自己改）", expanded=False):
+            with st.expander("写英文稿（不写就只出中文版）", expanded=False):
                 en_data = _script_node(
                     topic=topic, plan=plan, keywords=keywords, context=context,
                     ctype=ctype, lang="en", per_shot_seconds=per_shot_eff,
@@ -941,12 +934,22 @@ def _card_generate(no: int, *, topic: str, context: str, keywords: str,
                    video_first: bool, ordered: list[str],
                    per_shot: list[float | None] | None, script: dict) -> None:
     with st.container(border=True):
-        _step(no, "开始做视频", "字幕会自动加好，不用管；配音按正常语速，永不变速")
+        _step(no, "开始做视频", "字幕自动加好，配音按正常语速")
         ready = bool(topic.strip())
         if st.button(
             "✨ 一键生成视频" if ready else "请先填写主题", key="video_generate",
             type="primary", disabled=not ready, use_container_width=True,
         ):
+            # 前置检查：非 mock、界面没稿、任务目录也没有可复用的旧稿时，
+            # 直接给提示，不要先拉起语音引擎（1-3 分钟）再在第 1 步失败。
+            if not script.get("mock") and not script.get("script_data"):
+                jid = f"{stable_id(topic.strip())}_{slug(topic.strip())}"
+                if not cfg.path_for("jobs", jid, "script.json").is_file():
+                    st.warning(
+                        "还没有稿子：点上面「✏️ 写稿（稿子）」，"
+                        "把 AI 的回复粘进来并保存后，再生成。"
+                    )
+                    return
             ctrl = _controller()
             started = ctrl.start(
                 _pipeline_job, topic.strip(), mock=bool(script.get("mock")),
@@ -993,10 +996,6 @@ def page_create() -> None:
         default="我有一句话", key="create_mode",
     ) or "我有一句话"
     video_first = mode == "我有视频配旁白"
-    if video_first:
-        st.caption("视频定节奏：先传视频量时长，稿子按画面长短写；配音按正常语速，永不变速。")
-    else:
-        st.caption("配音定节奏：画面自动适配配音——短视频定格末帧、长视频裁剪，不会循环重播。")
 
     # 四步流程按模式排序：A 主题→稿子→画面；B 视频→主题→稿子
     if video_first:
@@ -1102,7 +1101,11 @@ def _lib_card(sid: str, slot: str, label: str, item: tuple[Path, str]) -> None:
 
 def page_library() -> None:
     _hero("我的作品", "所有做好的视频都在这里，点开就能看。")
-    # 创作完成后直接跳到这里；双语只出中文时，补做入口保留在本页顶部
+    # 没写英文稿导致的「只做中文版」：一句轻提示，不给补做按钮（补做无用）
+    en_notice = st.session_state.pop("lib_en_notice", "")
+    if en_notice:
+        st.caption(en_notice)
+    # 创作完成后直接跳到这里；英文版真失败时，补做入口保留在本页顶部
     fix_warning = st.session_state.get("lib_fix_en", "")
     if fix_warning:
         st.markdown(

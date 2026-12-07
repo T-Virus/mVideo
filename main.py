@@ -264,7 +264,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("topic")
     g.add_argument("--force", action="store_true", help="忽略缓存重新生成")
     g.add_argument("--assets", nargs="+", default=[], help="手动选择本地图片/视频，统一化后使用")
-    g.add_argument("--content-type", default="", help="内容类型：talk/tutorial/story/review/pet/knowledge/sales")
+    g.add_argument("--content-type", default="", help="内容类型：talk/tutorial/story/review/knowledge/sales")
     g.add_argument("--keywords", default="", help="选题素材关键词（英文空格分隔），用于约束分镜素材")
     g.add_argument("--speaker", default="", help="配音音色，如 中文女/中文男；默认读 [cosyvoice].speaker")
     g.add_argument("--bilingual", dest="bilingual", action="store_true", default=None,
@@ -285,7 +285,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("script", help="打印给 AI 的脚本提示词")
     s.add_argument("topic")
-    s.add_argument("--content-type", default="", help="内容类型：talk/tutorial/story/review/pet/knowledge/sales")
+    s.add_argument("--content-type", default="", help="内容类型：talk/tutorial/story/review/knowledge/sales")
     s.add_argument("--context", default="", help="补充背景")
     s.add_argument("--keywords", default="", help="素材关键词（英文空格分隔）")
     s.add_argument("--videos", nargs="+", default=[],

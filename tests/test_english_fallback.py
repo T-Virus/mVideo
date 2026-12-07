@@ -116,6 +116,14 @@ class PipelineWarningTests(unittest.TestCase):
         self.assertIn("if bilingual and not video_en_path and not en_warning", src)
         self.assertIn('"english_warning": en_warning', src)
 
+    def test_no_english_script_skips_instead_of_failing(self):
+        """开了双语但没写英文稿：跳过（可预期），不当成失败，避免补做死循环。"""
+        src = inspect.getsource(Pipeline._run_unlocked)
+        self.assertIn('en_data is None', src)
+        self.assertIn('en_skipped = "这次没有英文稿', src)
+        self.assertIn("bilingual = False", src)
+        self.assertIn('"english_skipped": en_skipped', src)
+
 
 class ResultPanelTests(unittest.TestCase):
     @classmethod

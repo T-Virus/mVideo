@@ -175,42 +175,6 @@ def trace_assets(
     return assets
 
 
-SCRIPT_PROMPT = """帮我写一条竖屏短视频的口播稿，主题是「{topic}」。
-怎么写：用{content_type}的方式。
-想要的感觉：{style}
-参考时长：约 {duration} 秒（仅作参考；不要为凑时长删减、压缩或堆砌文字，按主题写完整）
-分镜数量：必须正好 {shots} 个，scene 从 1 连续编号
-每个分镜口播：按内容自然写完整，不因参考时长截断文字
-找画面素材时可以参考这些词：{asset_keywords}
-补充情况：{context}
-
-写作要求（违反即任务失败）：
-- 必须围绕「主题」本身展开，不得改写成别的选题；上面的主题就是唯一标题来源；
-- script 是完整口播正文，内容必须紧扣主题，写出真实、具体的信息和例子，不要写任何说明文字；
-- storyboard 每个镜头都要有具体画面描述和该镜头的口播短句，短句按顺序连起来就是 script；
-- asset_keyword 必须优先使用上面给的素材参考词，再根据镜头微调，共 2-4 个英文词空格分隔；
-- 每个镜头的主体、场景必须与主题一致，不要出现主题里没有的主体（例如主题是猫就不要变成狗）；
-- shot 只能填写：特写、中景、全景、俯拍、推近、拉远 之一；
-- title 必须体现主题中的核心对象和问题，不要写「视频标题」这类占位文字；hashtags 是 2-3 个与内容相关的话题标签。
-
-只输出一个 JSON 对象，键名固定，值为你创作的真实内容。
-不要复述上面的要求，不要 markdown 代码块，不要留空值：
-{{"script":"","storyboard":[{{"scene":1,"shot":"","description":"","asset_keyword":"","caption":""}}],"title":"","hashtags":[]}}"""
-
-LOCALIZE_PROMPT = """Rewrite the following Chinese short-video script into natural, idiomatic English
-for an English-speaking audience. Do NOT translate word by word; localize the expression
-while keeping exactly the same facts, structure and number of shots.
-Reference duration is about {seconds} seconds only; never cut, pad or speed up wording to hit
-it. Write complete natural English and keep every fact from the original script.
-Keep the same visual descriptions and asset_keyword for each shot; rewrite only the
-voiceover text (script, caption) and the title/hashtags in English.
-Do not invent new facts. Output ONLY one JSON object with the same keys:
-{{"script":"","storyboard":[{{"scene":1,"shot":"","description":"","asset_keyword":"","caption":""}}],"title":"","hashtags":[]}}
-
-Chinese script JSON:
-{script_json}"""
-
-
 @dataclass
 class Result:
     job_id: str
@@ -287,11 +251,21 @@ class Pipeline:
                 self._topic_relevance(topic, cached) if isinstance(cached, dict) else 0.0
             )
             lang_ok = isinstance(cached, dict) and self._chinese_ratio(cached) >= 0.7
-            if (
-                isinstance(cached, dict) and cached_sig == wanted_sig
-                and self._valid_script(cached) and relevance >= 0.34 and lang_ok
-            ):
+            usable = (
+                isinstance(cached, dict) and self._valid_script(cached)
+                and relevance >= 0.34 and lang_ok
+            )
+            if usable and cached_sig == wanted_sig:
                 logger.info(f"[1/5] 复用已有脚本（主题契合度 {relevance:.0%}）")
+                return cached
+            if usable and not external and not self.mock:
+                # 会话重启后界面里的稿子丢了：缓存就是用户之前粘好的稿。
+                # 非 mock 下系统不会凭空生成脚本，复用旧稿远好于
+                # 删掉缓存再报「还没有稿子」（关英文开关等操作不该触发丢稿）。
+                logger.info(
+                    f"[1/5] 复用已有脚本（本次没有新稿，参数变化不影响旧稿可用，"
+                    f"主题契合度 {relevance:.0%}）"
+                )
                 return cached
             reason = (
                 "生成参数已变化" if cached_sig != wanted_sig else
@@ -1172,6 +1146,17 @@ class Pipeline:
         srt_en_path = ""
         duration_en = 0.0
         en_warning = ""
+        en_skipped = ""
+        # 用户开了双语但没写英文稿：这是可预期的「这次不做英文版」，不是失败。
+        # 若让它走 step_localize 抛 ReplyError，会被当成失败 → 界面提示补做 →
+        # 补做复用同一份「无英文稿」参数 → 必然再次失败，形成死循环。
+        if (
+            bilingual and not self.mock and en_data is None
+            and not str(en_reply or "").strip()
+        ):
+            en_skipped = "这次没有英文稿，只做了中文版；想要英文版请先写英文稿"
+            bilingual = False
+            logger.info(f"跳过英文版：{en_skipped}")
         if bilingual:
             try:
                 ck(6, "准备英文脚本")
@@ -1240,6 +1225,7 @@ class Pipeline:
                 "alignment": alignment,
                 "aligned": aligned,
                 "english_warning": en_warning,
+                "english_skipped": en_skipped,
             },
             bilingual=bilingual,
             video_en=video_en_path,

@@ -112,7 +112,8 @@ min_pixels = 64
 [video]
 width = 1080
 height = 1920
-fps = 25# 字幕字号（按画面像素，1080 宽建议 44-52）
+fps = 25
+# 字幕字号（按画面像素，1080 宽建议 44-52）
 subtitle_font_size = 48
 subtitle_font = "Microsoft YaHei"
 # 英文字幕字体；留空则用中文字体。字体缺失时由 fontconfig 自动回退

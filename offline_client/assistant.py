@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import re
 from datetime import date
-from pathlib import Path
 from typing import Any, Callable
 
 from loguru import logger
@@ -275,15 +274,6 @@ def topics_prompt(category: str, count: int = 3, days: int = 7) -> str:
     )
 
 
-def visual_prompt(description: str, shot: str = "中景", keyword: str = "") -> str:
-    """单个镜头的画面提示词，给用户复制到任意出图工具。"""
-    return (
-        f"竖屏 9:16 短视频画面，{shot}，{description}。"
-        + (f"画面主体参考：{keyword}。" if keyword else "")
-        + "真实照片质感，光线自然，主体清晰，不要文字、不要水印、不要边框。"
-    )
-
-
 # ---------------------------------------------------------------- 回复解析
 class ReplyError(ValueError):
     """给用户看的人话错误，message 不含 JSON / 堆栈 / 术语。"""
@@ -324,19 +314,6 @@ def parse_topics_reply(text: str) -> dict[str, Any]:
             "这次回复里没有可用的选题。请让 AI 按原来的要求重新列几个，再粘回来。"
         )
     return data
-
-
-def read_reply_file(path: str | Path) -> str:
-    """支持从 .txt / .json 文件读入回复，避免长文本粘贴不便。"""
-    p = Path(path).expanduser()
-    if not p.is_file():
-        raise ReplyError(f"找不到文件：{p.name}")
-    if p.suffix.lower() not in (".txt", ".json", ".md"):
-        raise ReplyError("只支持 txt、json、md 文件。")
-    try:
-        return p.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        return p.read_text(encoding="gbk", errors="replace")
 
 
 def friendly_error(exc: Exception) -> str:

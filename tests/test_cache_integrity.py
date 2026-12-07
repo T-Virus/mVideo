@@ -16,7 +16,7 @@ from unittest.mock import patch
 from offline_client import compose, config as config_mod, subtitle
 from offline_client.config import Config
 from offline_client.content_types import resolve as resolve_content_type
-from offline_client.doubao import extract_json, looks_like_en_script, looks_like_zh_script
+from offline_client.assistant import extract_json, looks_like_en_script, looks_like_zh_script
 from offline_client.pipeline import (
     Pipeline, script_content_signature, script_signature,
 )
@@ -108,6 +108,31 @@ class PipelineCacheTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertTrue(data["script"])
         self.assertEqual(read_json(job / "script.json")["script"], data["script"])
+
+    def test_manual_cache_survives_lost_session_state(self) -> None:
+        """回归：会话重启后界面稿子丢失，不能删旧稿缓存再报「还没有稿子」。
+
+        关英文开关等操作会让提示词/参数指纹变化，但非 mock 下系统不会凭空
+        生成脚本；缓存里就是用户之前粘好的稿，必须直接复用。
+        """
+        job = self._job()
+        plan = resolve_content_type(self.cfg)
+        real = Pipeline(self.cfg, mock=False)
+        script = {
+            "title": "猫咪为什么喜欢纸箱",
+            "script": "猫咪为什么喜欢纸箱？因为纸箱保暖、安全，还能藏身。",
+            "storyboard": [
+                {"shot": "猫进箱", "description": "猫钻进纸箱", "asset_keyword": "cat",
+                 "caption": "猫咪为什么喜欢纸箱？"},
+                {"shot": "纸箱特写", "description": "纸箱特写", "asset_keyword": "box",
+                 "caption": "因为纸箱保暖、安全，还能藏身。"},
+            ],
+        }
+        real.step_script(TOPIC, job, plan=plan, script_data=script)
+        # 模拟会话重启：不再传 script_data，且参数指纹与 manual 缓存不同
+        got = real.step_script(TOPIC, job, plan=plan, script_data=None)
+        self.assertEqual(got.get("title"), script["title"], "应复用旧稿而不是报错")
+        self.assertTrue((job / "script.json").is_file(), "旧稿缓存不能被删掉")
 
     def test_assets_cache_invalidates_on_script_change(self) -> None:
         """P0-1c：脚本变化后，豆包素材不能继续沿用旧分镜的图。"""
