@@ -446,7 +446,7 @@ class Pipeline:
         shots_n = len(script.get("storyboard", []))
         cache = job / "script_en.json"
         meta = job / "script_en.meta.json"
-        external = en_data is not None or bool(en_reply or "").strip()
+        external = en_data is not None or bool(str(en_reply or "").strip())
         wanted_sig = (
             "manual:" + script_content_signature(en_data) if en_data is not None
             else "manual:" + stable_id(str(en_reply or "").strip()) if external

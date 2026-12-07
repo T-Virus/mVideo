@@ -75,6 +75,42 @@ def _fake_result(video: Path) -> Result:
     )
 
 
+class LocalizeNoEnglishScriptTests(unittest.TestCase):
+    """回归：mock+双语且没英文稿时，step_localize 曾因
+    `bool(en_reply or "").strip()` 优先级 bug 直接崩（英文版生成失败）。"""
+
+    def setUp(self) -> None:
+        from unittest.mock import patch
+
+        from offline_client import config as config_mod
+        from offline_client.config import Config
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.patcher = patch.object(config_mod, "STORAGE", self.root / "storage")
+        self.patcher.start()
+        cfg_path = self.root / "config.toml"
+        cfg_path.write_text((ROOT / "config.toml").read_text(encoding="utf-8"), encoding="utf-8")
+        self.cfg = Config(cfg_path)
+        self.cfg.ensure_dirs()
+
+    def tearDown(self) -> None:
+        self.patcher.stop()
+        self.tmp.cleanup()
+
+    def test_step_localize_mock_without_en_data(self) -> None:
+        from offline_client.content_types import resolve
+
+        p = Pipeline(self.cfg, mock=True)
+        topic = "双语mock回归"
+        job = p.job_dir(topic)
+        job.mkdir(parents=True, exist_ok=True)
+        script = p.step_script(topic, job, plan=resolve(self.cfg))
+        en = p.step_localize(script, job, en_data=None, en_reply="")
+        self.assertTrue(en.get("storyboard"), "mock 应产出占位英文稿而不是抛异常")
+        self.assertEqual(len(en["storyboard"]), len(script["storyboard"]))
+
+
 class RerunControllerTests(unittest.TestCase):
     def test_rerun_from_completed_reuses_saved_job(self):
         ctrl = TaskController()
