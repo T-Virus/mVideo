@@ -1,6 +1,6 @@
 """本地素材统一化：图片/视频按成片尺寸居中裁剪，视频去除原音轨。
 
-统一后的素材与豆包素材共用同一份 asset 记录结构，可直接进流水线合成。
+统一后的素材共用同一份 asset 记录结构，可直接进流水线合成。
 """
 from __future__ import annotations
 
@@ -12,11 +12,143 @@ from typing import Any, Callable
 from loguru import logger
 
 from .config import Config, ffmpeg_exe
-from .utils import run_cmd, slug
+from .utils import probe_duration, run_cmd, slug
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 SUPPORTED_EXTS = IMAGE_EXTS | VIDEO_EXTS
+
+
+def probe_video_seconds(files: list[str | Path]) -> list[float | None]:
+    """逐个探测素材时长：视频返回真实秒数，图片返回 None。
+
+    模式 B 用它把视频时长写进提示词的字数约束；只接受视频文件，
+    图片没有时长概念，交给画面适配逻辑按配音时长显示。
+    """
+    result: list[float | None] = []
+    for raw in files:
+        p = Path(raw).expanduser()
+        if p.suffix.lower() in VIDEO_EXTS:
+            seconds = probe_duration(p)
+            result.append(round(seconds, 2) if seconds > 0 else None)
+        else:
+            result.append(None)
+    return result
+
+
+def even_segments(total_seconds: float, count: int) -> list[tuple[float, float]]:
+    """把一段视频按时长均分成 count 个 (起, 止) 区间。
+
+    边界用累计比例算，避免逐段相加带来的浮点误差；末段到 total 为止。
+    """
+    if count <= 0 or total_seconds <= 0:
+        return []
+    step = total_seconds / count
+    return [
+        (round(i * step, 3), round(total_seconds if i == count - 1 else (i + 1) * step, 3))
+        for i in range(count)
+    ]
+
+
+def split_video(
+    src: str | Path, segments: list[tuple[float, float]], cfg: Config,
+    *, dest_dir: Path | None = None,
+) -> list[Path]:
+    """把一个视频按 (起, 止) 区间切成多段，每段去掉原声。
+
+    - 落在 cache/splits/<源指纹+区间>/ 下，区间或源文件变化才重切，其余复用；
+    - 用 -ss 放在 -i 前做快速定位，再用 -t 取时长，重新编码保证切点精确；
+    - 每段按成片尺寸裁剪、统一 25fps，可直接作为独立素材走后续流程。
+    """
+    source = Path(src).expanduser()
+    if source.suffix.lower() not in VIDEO_EXTS or not source.is_file():
+        raise ValueError(f"不是可用视频：{source}")
+    if not segments:
+        return []
+    ranges_sig = ";".join(f"{a:.3f}-{b:.3f}" for a, b in segments)
+    # 文件名带切点签名：即便调用方指定了同一个目录，改切点也不会复用旧片段
+    clip_tag = hashlib.md5(ranges_sig.encode("utf-8")).hexdigest()[:8]
+    if dest_dir is None:
+        sig_input = (
+            f"{source.resolve()}|{source.stat().st_size}|{int(source.stat().st_mtime)}|{ranges_sig}"
+        )
+        digest = hashlib.md5(sig_input.encode("utf-8")).hexdigest()[:16]
+        dest_dir = cfg.path_for("cache", "splits", digest)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    width, height = target_size(cfg)
+    fps = int(cfg.get("video", "fps", 25))
+    crf = int(cfg.get("asset", "video_crf", 23) or 23)
+    preset = str(cfg.get("asset", "video_preset", "veryfast") or "veryfast")
+    scale = (
+        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height},setsar=1,fps={fps}"
+    )
+    out: list[Path] = []
+    for i, (start, end) in enumerate(segments, 1):
+        length = round(float(end) - float(start), 3)
+        if length <= 0:
+            raise ValueError(f"第 {i} 段时长必须大于 0：{start}~{end}")
+        path = dest_dir / f"clip_{i:03d}_{clip_tag}.mp4"
+        if not path.is_file() or path.stat().st_size < 1000:
+            args = [
+                ffmpeg_exe(), "-y", "-ss", f"{start:.3f}", "-i", str(source),
+                "-t", f"{length:.3f}", "-vf", scale, "-an",
+                "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
+                "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path),
+            ]
+            run_cmd(args, timeout=3600)
+        out.append(path)
+    return out
+
+
+def join_videos(
+    files: list[str | Path], cfg: Config, *, dest_dir: Path | None = None,
+) -> Path:
+    """把多段视频按顺序首尾相接拼成一个视频，去掉原声。
+
+    每段先裁剪/缩放成成片尺寸、统一帧率再拼接，因此输入视频参数可以不同。
+    落在 cache/joins/<签名>/ 下；顺序或文件变化才重拼，其余复用。
+    """
+    videos = [Path(str(p)).expanduser() for p in files]
+    for p in videos:
+        if p.suffix.lower() not in VIDEO_EXTS or not p.is_file():
+            raise ValueError(f"不是可用视频：{p}")
+    if len(videos) < 2:
+        raise ValueError("至少需要 2 段视频才能拼接")
+    digest = files_signature(videos)
+    if dest_dir is None:
+        dest_dir = cfg.path_for("cache", "joins", digest)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    # 文件名带签名：即便调用方指定同一个目录，源文件变化也不会复用旧拼接
+    out = dest_dir / f"joined_{digest[:8]}.mp4"
+    if out.is_file() and out.stat().st_size > 1000:
+        return out
+
+    width, height = target_size(cfg)
+    fps = int(cfg.get("video", "fps", 25))
+    crf = int(cfg.get("asset", "video_crf", 23) or 23)
+    preset = str(cfg.get("asset", "video_preset", "veryfast") or "veryfast")
+    scale = (
+        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height},setsar=1,fps={fps},format=yuv420p"
+    )
+    args = [ffmpeg_exe(), "-y"]
+    for v in videos:
+        args += ["-i", str(v)]
+    filters = [f"[{i}:v]{scale}[v{i}]" for i in range(len(videos))]
+    filters.append(
+        "".join(f"[v{i}]" for i in range(len(videos)))
+        + f"concat=n={len(videos)}:v=1:a=0[outv]"
+    )
+    args += [
+        "-filter_complex", ";".join(filters),
+        "-map", "[outv]", "-an",
+        "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out),
+    ]
+    run_cmd(args, timeout=3600)
+    return out
 
 
 def files_signature(files: list[str | Path]) -> str:

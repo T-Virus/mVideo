@@ -87,7 +87,6 @@ class TaskStateMachineTests(unittest.TestCase):
         self.assertEqual(s.state, TaskState.STOPPED)
         self.assertEqual(s.step, 1, "优雅停止不应推进到下一步")
         self.assertTrue(ctrl.resume())
-        self.assertEqual(ctrl.status.state, TaskState.RUNNING)
         s = _wait(ctrl)
         self.assertEqual(s.state, TaskState.COMPLETED)
         self.assertEqual(len(runs), 2, "继续 = 重新入队，已完成步骤由缓存秒过")

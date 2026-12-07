@@ -1,7 +1,8 @@
 """编排器：主题 → 脚本 → 素材 → 配音 → 字幕 → 成片。
 
 每个阶段的产物落在 storage/jobs/<job_id>/，重复调用同一主题会命中缓存（断点续跑）。
-mock 模式用占位素材和静音配音跑通全链路，不依赖豆包/CosyVoice。
+脚本与英文稿由用户在界面手动桥接（复制提示词给任意 AI 客户端 → 粘贴回复），
+不依赖任何 GUI 自动化；mock 模式用占位素材和静音配音跑通全链路。
 """
 from __future__ import annotations
 
@@ -16,11 +17,17 @@ from typing import Any, Callable
 from loguru import logger
 
 from . import compose, subtitle
+from .assistant import (
+    ReplyError, extract_json, has_template_markers, looks_like_en_script,
+    looks_like_result, looks_like_zh_script,
+)
 from .config import Config
 from .content_types import resolve as resolve_content_type
 from .cosyvoice_service import CosyVoiceService
-from .doubao import DoubaoDesktop, extract_json, has_template_markers, looks_like_result
-from .media import cleanup_normalized, files_signature, normalize_files
+from .media import (
+    VIDEO_EXTS, cleanup_normalized, files_signature, join_videos, normalize_files,
+    split_video,
+)
 from .task import TaskCancelled, TaskController, TaskStopped
 from .tts import CosyVoiceClient
 from .utils import (
@@ -39,8 +46,13 @@ _TRAILING_PUNCT = frozenset(
 def script_signature(
     topic: str, context: str, plan: dict[str, Any],
     asset_keywords: str, style: str,
+    mode: str = "text", video_targets: list[float] | None = None,
 ) -> str:
-    """脚本生成参数指纹：任何一个影响内容的输入变化都必须让缓存失效。"""
+    """脚本生成参数指纹：任何一个影响内容的输入变化都必须让缓存失效。
+
+    mode/video_targets 对应两种模式的提示词差异：模式 B 按每段视频真实
+    秒数给字数约束，换模式或换视频都必须让旧脚本缓存失效。
+    """
     payload = {
         "topic": str(topic or "").strip(),
         "context": re.sub(r"\s+", " ", str(context or "")).strip(),
@@ -50,6 +62,8 @@ def script_signature(
         "duration": int(plan.get("duration") or 0),
         "shots": int(plan.get("shots") or 0),
         "style": str(style or ""),
+        "mode": str(mode or "text"),
+        "video_targets": [round(float(v), 2) for v in (video_targets or []) if v],
     }
     return stable_id(json.dumps(payload, ensure_ascii=False, sort_keys=True))
 
@@ -57,6 +71,7 @@ def script_signature(
 def script_content_signature(script: dict[str, Any]) -> str:
     """脚本内容指纹：素材按分镜生成，脚本一变素材就不能复用。"""
     payload = {
+        "title": str(script.get("title") or ""),
         "script": str(script.get("script") or ""),
         "storyboard": [
             {
@@ -160,21 +175,20 @@ def trace_assets(
     return assets
 
 
-SCRIPT_PROMPT = """你是短视频编剧。针对下面主题写一条能直接口播的中文竖屏短视频脚本。
-主题：{topic}
-内容类型：{content_type}（{logic}）
-风格：{style}
+SCRIPT_PROMPT = """帮我写一条竖屏短视频的口播稿，主题是「{topic}」。
+怎么写：用{content_type}的方式。
+想要的感觉：{style}
 参考时长：约 {duration} 秒（仅作参考；不要为凑时长删减、压缩或堆砌文字，按主题写完整）
 分镜数量：必须正好 {shots} 个，scene 从 1 连续编号
 每个分镜口播：按内容自然写完整，不因参考时长截断文字
-选题素材关键词：{asset_keywords}
-补充背景：{context}
+找画面素材时可以参考这些词：{asset_keywords}
+补充情况：{context}
 
 写作要求（违反即任务失败）：
 - 必须围绕「主题」本身展开，不得改写成别的选题；上面的主题就是唯一标题来源；
 - script 是完整口播正文，内容必须紧扣主题，写出真实、具体的信息和例子，不要写任何说明文字；
 - storyboard 每个镜头都要有具体画面描述和该镜头的口播短句，短句按顺序连起来就是 script；
-- asset_keyword 必须优先使用「选题素材关键词」里的词，再根据镜头微调，共 2-4 个英文词空格分隔；
+- asset_keyword 必须优先使用上面给的素材参考词，再根据镜头微调，共 2-4 个英文词空格分隔；
 - 每个镜头的主体、场景必须与主题一致，不要出现主题里没有的主体（例如主题是猫就不要变成狗）；
 - shot 只能填写：特写、中景、全景、俯拍、推近、拉远 之一；
 - title 必须体现主题中的核心对象和问题，不要写「视频标题」这类占位文字；hashtags 是 2-3 个与内容相关的话题标签。
@@ -220,9 +234,7 @@ class Pipeline:
         self.cfg = config
         self.mock = mock
         self.asset_warning = ""
-        self.english_fallback = False
         self.cfg.ensure_dirs()
-        self.doubao = DoubaoDesktop(config, mock=mock)
         self.tts = CosyVoiceClient(config, mock=mock)
         self.tts_service = CosyVoiceService(config)
 
@@ -238,14 +250,32 @@ class Pipeline:
     def step_script(
         self, topic: str, job: Path, progress: Progress | None = None,
         context: str = "", plan: dict[str, Any] | None = None,
-        asset_keywords: str = "",
+        asset_keywords: str = "", script_data: dict[str, Any] | None = None,
+        script_reply: str = "", mode: str = "text",
+        video_targets: list[float] | None = None,
     ) -> dict[str, Any]:
+        """脚本节点：外部数据（用户粘贴/手工编辑）优先，否则 mock，其余要求用户提供。
+
+        script_data / script_reply 二选一：reply 是用户从 AI 客户端粘回来的原文，
+        在这里走解析与校验；data 是界面上逐句编辑后直接给的结构化结果。
+        """
         cache = job / "script.json"
         meta = job / "script.meta.json"
         plan = plan or resolve_content_type(self.cfg)
         duration, shots_n = int(plan["duration"]), int(plan["shots"])
         style = str(self.cfg.get("script", "style", "科普短视频"))
-        wanted_sig = script_signature(topic, context, plan, asset_keywords, style)
+        external = script_data is not None or bool(str(script_reply or "").strip())
+        wanted_sig = (
+            "manual:" + script_content_signature(script_data) if script_data is not None
+            else "manual:" + stable_id(str(script_reply or "").strip())
+            if external
+            else script_signature(
+                topic, context, plan, asset_keywords, style,
+                mode=mode, video_targets=video_targets,
+            )
+        )
+        if external:
+            wanted_sig = "manual:" + wanted_sig
         if cache.is_file():
             cached = read_json(cache, label="脚本缓存")
             cached_meta = read_json(meta, default={}, label="脚本缓存元信息")
@@ -271,44 +301,39 @@ class Pipeline:
             logger.warning(f"[1/5] 缓存脚本{reason}（{cached_sig or '无指纹'}→{wanted_sig}），重新生成")
             cache.unlink(missing_ok=True)
             meta.unlink(missing_ok=True)
-        logger.info("[1/5] 脚本层：生成分镜脚本")
-        progress and progress(1, 5, "生成脚本")
+        logger.info("[1/5] 脚本层：准备分镜脚本")
+        progress and progress(1, 5, "准备脚本")
+        if not self.mock and not external:
+            raise ReplyError(
+                "还没有稿子。点上面的「复制给 AI」去任意 AI 客户端写一段，"
+                "再把回复粘回来；不想用 AI 也可以自己直接写。"
+            )
         data: dict[str, Any] = {}
-        for attempt in range(1, 3 if not self.mock else 2):
-            if self.mock:
-                data = self._mock_script(topic, shots_n)
-            else:
-                prompt = SCRIPT_PROMPT.format(
-                    topic=topic, style=style, duration=duration,
-                    content_type=plan["label"], logic=plan["logic"],
-                    shots=shots_n,
-                    context=str(context or "").strip() or "（无，按主题自由创作）",
-                    asset_keywords=str(asset_keywords or "").strip() or "（未指定，按主题选择）",
-                )
-                if attempt > 1:
-                    prompt += (
-                        "\n\n重要：上一次输出偏离了给定主题。请严格围绕上面「主题」和"
-                        "「选题素材关键词」重新创作，标题必须体现主题核心对象。"
-                    )
-                data = self.doubao.generate_script(prompt)
-            data = self._normalize_script(data, topic, duration, shots_n)
-            score = self._topic_relevance(topic, data)
-            lang_ok = self._chinese_ratio(data) >= 0.7
-            if not lang_ok:
-                logger.warning(
-                    f"[1/5] 豆包返回英文内容（中文占比 {self._chinese_ratio(data):.0%}），"
-                    f"第 {attempt} 次重新生成"
-                )
-                continue
-            if score >= 0.34 or self.mock:
-                break
-            logger.warning(
-                f"[1/5] 脚本与主题不符（覆盖率 {score:.0%}），第 {attempt} 次重新生成"
+        if script_data is not None:
+            raw = script_data
+        elif script_reply or "":
+            raw = extract_json(
+                script_reply,
+                validator=lambda obj: looks_like_result(obj) and self._chinese_ratio(obj) >= 0.7,
             )
         else:
-            raise RuntimeError(
-                f"豆包生成的脚本与主题「{topic}」不一致（连续 2 次）。"
-                "请重试，或检查豆包是否把上一次对话内容复制了回来。"
+            raw = self._mock_script(topic, shots_n)
+        # 外部稿子按用户实际写了几段来，不强行补到内容类型的推荐镜数
+        effective_shots = shots_n
+        if external and isinstance(raw, dict):
+            actual = len(raw.get("storyboard") or [])
+            if actual > 0:
+                effective_shots = actual
+        data = self._normalize_script(raw, topic, duration, effective_shots)
+        score = self._topic_relevance(topic, data)
+        lang_ok = self._chinese_ratio(data) >= 0.7
+        if not lang_ok:
+            raise ReplyError(
+                "粘回来的稿子不是中文。请让 AI 用中文重写一遍，再完整粘回来。"
+            )
+        if score < 0.34 and not self.mock:
+            raise ReplyError(
+                f"稿子跟主题「{topic}」对不上。请让 AI 围绕这个主题重写，再完整粘回来。"
             )
         data["topic"] = topic
         data["asset_keywords"] = str(asset_keywords or "").strip()
@@ -323,6 +348,7 @@ class Pipeline:
             "shots": shots_n,
             "context": str(context or "").strip(),
             "asset_keywords": str(asset_keywords or "").strip(),
+            "mode": str(mode or "text"),
         })
         return data
 
@@ -387,7 +413,7 @@ class Pipeline:
 
     @staticmethod
     def _normalize_script(data: dict, topic: str, duration: int, shots_n: int) -> dict[str, Any]:
-        """兼容豆包常见的字段别名，并补足/裁剪分镜。"""
+        """兼容 AI 回复常见的字段别名，并补足/裁剪分镜。"""
         content = str(
             data.get("script") or data.get("content")
             or data.get("voiceover") or data.get("text") or ""
@@ -395,10 +421,9 @@ class Pipeline:
         if not content:
             raise RuntimeError("脚本正文为空")
         if has_template_markers(content):
-            raise RuntimeError(
-                "豆包返回的是提示词模板占位文字，不是真实脚本。"
-                "请重试；若持续出现，说明取回复时复制到了输入框内容，"
-                "需核对 config.toml 的 [doubao.coords] 复制按钮坐标。"
+            raise ReplyError(
+                "粘回来的像是给 AI 的要求，不是它写好的稿子。"
+                "请只复制 AI 回复的正文，不要连输入框里的内容一起复制。"
             )
         raw = data.get("storyboard")
         if not isinstance(raw, list):
@@ -437,41 +462,24 @@ class Pipeline:
             "hashtags": data.get("hashtags") if isinstance(data.get("hashtags"), list) else [],
         }
 
-    @staticmethod
-    def _fallback_localize(script: dict[str, Any]) -> dict[str, Any]:
-        """豆包不可用时，用分镜关键词拼出可朗读的英文字幕，保证双语链路不中断。"""
-        templates = (
-            "Take a closer look at {kw}.",
-            "Here is {kw} in action.",
-            "Notice the details of {kw}.",
-            "This is what {kw} looks like up close.",
-            "Now let's focus on {kw}.",
-            "See how {kw} changes the scene.",
-        )
-        storyboard: list[dict[str, Any]] = []
-        lines: list[str] = []
-        for i, shot in enumerate(script.get("storyboard", []), 1):
-            keyword = str(shot.get("asset_keyword") or "").strip() or "the scene"
-            caption = templates[(i - 1) % len(templates)].format(kw=keyword)
-            lines.append(caption)
-            storyboard.append({
-                "scene": str(i), "shot": str(shot.get("shot") or "中景"),
-                "description": str(shot.get("description") or ""),
-                "asset_keyword": keyword, "caption": caption,
-            })
-        return {
-            "title": "English Version - " + str(script.get("title") or "Video"),
-            "script": " ".join(lines),
-            "storyboard": storyboard,
-            "hashtags": ["#shortvideo", "#english"],
-        }
+    def step_localize(
+        self, script: dict, job: Path, progress: Progress | None = None,
+        en_data: dict[str, Any] | None = None, en_reply: str = "",
+    ) -> dict[str, Any]:
+        """把中文脚本本地化为英文脚本（不是逐字翻译），复用同一批分镜和素材。
 
-    def step_localize(self, script: dict, job: Path, progress: Progress | None = None) -> dict[str, Any]:
-        """把中文脚本本地化为英文脚本（不是逐字翻译），复用同一批分镜和素材。"""
+        en_data / en_reply 来自手动桥接：用户复制本地化提示词到任意 AI 客户端，
+        再把英文回复粘回来；或直接编辑英文稿。
+        """
         shots_n = len(script.get("storyboard", []))
         cache = job / "script_en.json"
         meta = job / "script_en.meta.json"
-        wanted_sig = "zh:" + script_content_signature(script)
+        external = en_data is not None or bool(en_reply or "").strip()
+        wanted_sig = (
+            "manual:" + script_content_signature(en_data) if en_data is not None
+            else "manual:" + stable_id(str(en_reply or "").strip()) if external
+            else "zh:" + script_content_signature(script)
+        )
         if cache.is_file():
             cached = read_json(cache, label="英文脚本缓存")
             cached_meta = read_json(meta, default={}, label="英文脚本缓存元信息")
@@ -508,39 +516,29 @@ class Pipeline:
                     "asset_keyword": shot.get("asset_keyword", ""),
                     "caption": f"English voiceover for scene {i}.",
                 })
-        else:
-            payload = {k: script.get(k) for k in ("title", "script", "storyboard", "hashtags")}
-            reference_seconds = int(script.get("target_seconds") or self.cfg.get("script", "duration_seconds", 0) or 50)
-            prompt = LOCALIZE_PROMPT.format(
-                script_json=json.dumps(payload, ensure_ascii=False),
-                seconds=reference_seconds,
+        elif en_data is not None:
+            en = self._normalize_script(
+                en_data, "English version of " + str(script.get("title") or "video"),
+                0, shots_n,
             )
-            base_wait = float(self.cfg.get("doubao", "script_wait_seconds", 30) or 30)
-            en = None
-            last_error = ""
-            for attempt in range(1, 3):
-                try:
-                    # 英文回复通常比中文长，给豆包更充足的生成/取回时间
-                    data = self.doubao.generate_script(
-                        prompt, wait_seconds=max(60.0, base_wait * 2), language="en"
-                    )
-                    candidate = self._normalize_script(
-                        data, "English version of " + str(script.get("title") or "video"),
-                        0, shots_n,
-                    )
-                    ratio = self._english_ratio(candidate)
-                    if ratio >= 0.7:
-                        en = candidate
-                        break
-                    last_error = f"豆包返回的是中文（英文占比 {ratio:.0%}）"
-                    logger.warning(f"[1/5] 第 {attempt} 次本地化返回中文，重试")
-                except Exception as exc:
-                    last_error = str(exc)
-                    logger.warning(f"[1/5] 第 {attempt} 次本地化失败：{exc}")
-            if en is None:
-                logger.warning(f"[1/5] 豆包英文脚本本地化失败（{last_error}），改用本地回退")
-                self.english_fallback = True
-                en = self._fallback_localize(script)
+        elif en_reply or "":
+            raw = extract_json(
+                en_reply,
+                validator=lambda obj: looks_like_result(obj) and self._english_ratio(obj) >= 0.7,
+            )
+            en = self._normalize_script(
+                raw, "English version of " + str(script.get("title") or "video"),
+                0, shots_n,
+            )
+        else:
+            raise ReplyError(
+                "还没有英文稿。点上面的「复制给 AI」写一段英文，"
+                "再把回复粘回来；不想做英文版，把开关关掉就行。"
+            )
+        if self._english_ratio(en) < 0.7:
+            raise ReplyError(
+                "粘回来的英文稿里中文太多。请让 AI 用英文重写一遍，再完整粘回来。"
+            )
         for i, shot in enumerate(script.get("storyboard", []), 1):
             if i <= len(en.get("storyboard", [])):
                 en["storyboard"][i - 1]["description"] = shot.get("description", "")
@@ -627,27 +625,11 @@ class Pipeline:
             )
             cleanup_normalized(norm_dir, [a["path"] for a in assets])
         else:
-            source = str(self.cfg.get("pipeline", "asset_source", "auto") or "auto")
-            if source in ("doubao", "auto") and not self.mock:
-                try:
-                    assets = self.doubao.generate_for_shots(
-                        script["storyboard"], progress=asset_progress,
-                    )
-                except (TaskCancelled, TaskStopped):
-                    raise
-                except Exception as exc:
-                    if source == "doubao":
-                        raise
-                    self.asset_warning = f"豆包素材失败，已回退本地素材：{exc}"
-                    logger.warning(self.asset_warning)
-            if not assets:
-                assets = self._local_assets(script["storyboard"])
-                if assets and self.asset_warning:
-                    self.asset_warning += f"（本地素材 {len(assets)} 个，并非豆包生成）"
+            assets = self._local_assets(script["storyboard"])
         if not assets:
-            raise RuntimeError(
-                "没有可用素材。请选择本地图片/视频，或让豆包生成图片，或往 storage/assets 放几张图片，"
-                "也可用 --mock 跑通链路。"
+            raise ReplyError(
+                "还没有画面。请选择几张图片或几段视频上传；"
+                "也可以往素材目录放几张图片。想先看看效果，可以勾「先看看效果」。"
             )
         assets = self._align_assets(assets, script["storyboard"])
         checked, compliance = validate_assets(assets, self.cfg)
@@ -757,7 +739,7 @@ class Pipeline:
 
     @staticmethod
     def _chinese_ratio(data: dict) -> float:
-        """统计口播文字中文占比，拦截中文脚本被豆包英文结果覆盖。"""
+        """统计口播文字中文占比，拦截中文稿被英文结果覆盖。"""
         parts = [str(data.get("script") or "")]
         parts += [str(s.get("caption") or "") for s in data.get("storyboard", [])]
         text = " ".join(parts)
@@ -866,6 +848,120 @@ class Pipeline:
         })
         return voice
 
+    def step_slice(
+        self, assets: list[dict], voice, job: Path,
+        progress: Progress | None = None, *, mode: str = "text",
+        local_files: list[str] | None = None,
+    ) -> list[dict]:
+        """视频配旁白：按每句配音的真实时长把视频切成 N 段，每段配一句。
+
+        只要上传的全是视频（1 段或多段）就走同一套流程：多段先按上传顺序
+        拼成一个长视频源，再按每句真实时长切分——切点可能落在原段中间，
+        与单视频处理完全一致。混有图片则保持原样（一素材一句）。
+        切点来自 voice.segments 的累计时长，配音永不变速。
+        """
+        if mode != "video" or not local_files:
+            return assets
+        videos = [
+            str(p) for p in local_files
+            if Path(str(p)).suffix.lower() in VIDEO_EXTS and Path(str(p)).is_file()
+        ]
+        # 全是视频才切（1 段直接用，多段先拼）；混有图片保持「一素材一句」
+        if not videos or len(videos) != len(local_files):
+            return assets
+        segments = list(getattr(voice, "segments", []) or [])
+        if len(segments) < 2:
+            return assets  # 只有一句就不用切
+
+        # 每句真实时长：签名只依赖「原始视频（含顺序）+ 时长序列」，
+        # 命中缓存时连拼接都不用做，直接复用已切片段。
+        durations = [max(0.1, float(s.end) - float(s.start)) for s in segments]
+        seg_sig = "|".join(f"{d:.3f}" for d in durations)
+        wanted_sig = f"{files_signature(videos)}|{seg_sig}"
+        cache = job / "slice.json"
+        cached = read_json(cache, default={}, label="切分缓存")
+        cached = cached if isinstance(cached, dict) else {}
+        cached_paths = cached.get("paths")
+        hit = (
+            str(cached.get("signature") or "") == wanted_sig
+            and isinstance(cached_paths, list)
+            and len(cached_paths) == len(durations)
+            and all(Path(p).is_file() for p in cached_paths)
+        )
+        if hit:
+            parts = [Path(p) for p in cached_paths]
+            source = Path(str(cached.get("source") or ""))
+            logger.info(f"[3.5/5] 复用已切好的 {len(parts)} 段画面")
+        else:
+            if len(videos) == 1:
+                source = Path(videos[0])
+            else:
+                progress and progress(3, 5, "拼接视频片段")
+                try:
+                    source = join_videos(videos, self.cfg)
+                except Exception as exc:
+                    logger.warning(f"拼接视频失败，跳过自动切分：{exc}")
+                    return assets
+            try:
+                total = probe_duration(source)
+            except Exception as exc:
+                logger.warning(f"读源视频时长失败，跳过自动切分：{exc}")
+                return assets
+            if total <= 0:
+                return assets
+
+            # 每句真实时长 → 累计切点；末段严格收在视频总长处
+            ranges: list[tuple[float, float]] = []
+            cursor = 0.0
+            for d in durations:
+                end = cursor + d
+                if end > total:
+                    logger.warning(
+                        f"配音累计 {end:.1f}s 超出视频 {total:.1f}s，末段画面会按配音定格末帧"
+                    )
+                    end = total
+                if end <= cursor + 0.01:  # 超出后没有剩余画面，末段沿用最后一点
+                    end = min(total, cursor + 0.1)
+                ranges.append((round(cursor, 3), round(end, 3)))
+                cursor = end
+                if cursor >= total:
+                    # 后面几句没有画面可切，复用末段区间，交由合成层定格适配
+                    while len(ranges) < len(durations):
+                        ranges.append((round(max(0.0, total - 0.1), 3), round(total, 3)))
+                    break
+
+            progress and progress(3, 5, "按旁白切分画面")
+            slice_dir = job / "sliced"
+            slice_dir.mkdir(parents=True, exist_ok=True)
+            # 只保留本 job 的切分目录，旧签名文件清掉，避免堆积
+            for old in slice_dir.glob("clip_*.mp4"):
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
+            parts = split_video(source, ranges, self.cfg, dest_dir=slice_dir)
+            write_json_atomic(cache, {
+                "signature": wanted_sig,
+                "source": str(source),
+                "video_seconds": round(total, 3),
+                "segments": [round(d, 3) for d in durations],
+                "paths": [str(p) for p in parts],
+            })
+            logger.info(f"[3.5/5] 按旁白切成 {len(parts)} 段画面")
+
+        # 用切好的片段替换素材，保持与分镜一一对应
+        sliced: list[dict] = []
+        for i, part in enumerate(parts):
+            base = dict(assets[i]) if i < len(assets) else {}
+            base.update({
+                "path": str(part),
+                "source": str(source),
+                "sliced": True,
+                "scene": (assets[i].get("scene") if i < len(assets) else i + 1) or i + 1,
+            })
+            sliced.append(base)
+        return sliced
+
     def step_subtitle(
         self, voice, job: Path, progress: Progress | None = None, suffix: str = "",
         lang: str = "zh",
@@ -902,10 +998,16 @@ class Pipeline:
     def step_compose(
         self, assets: list[dict], script: dict, voice, srt: Path, topic: str,
         progress: Progress | None = None, suffix: str = "",
+        mode: str = "text",
     ) -> Path:
         out = self.cfg.path_for("output", f"{self._slug(topic)}{suffix}.mp4")
         meta = out.parent / f".{out.stem}.render.json"
-        wanted_sig = compose.render_signature(self.cfg)
+        # 素材顺序与画面适配模式进签名：调顺序只重合成成片，配音不动
+        order_sig = stable_id("|".join(str(a.get("path") or "") for a in assets))
+        align_mode = f"{compose.short_video_mode(self.cfg)}:{mode}"
+        wanted_sig = compose.render_signature(
+            self.cfg, order_sig=order_sig, align_mode=align_mode,
+        )
         deps = [voice.audio_path, Path(srt), Path(srt).parent / "assets.json"]
         if out.is_file() and out.stat().st_size > 10_000:
             newest = max((d.stat().st_mtime for d in deps if d.exists()), default=0.0)
@@ -938,6 +1040,8 @@ class Pipeline:
             "video": final.name,
             "job_id": Path(srt).parent.name,
             "audio_seconds": round(float(voice.duration), 3),
+            "order_signature": order_sig,
+            "align_mode": align_mode,
             "deps": [str(d) for d in deps],
         })
         return final
@@ -949,11 +1053,18 @@ class Pipeline:
         content_type: str = "", asset_keywords: str = "", speaker: str = "",
         bilingual: bool | None = None, speaker_en: str = "",
         controller: TaskController | None = None,
+        script_data: dict[str, Any] | None = None, script_reply: str = "",
+        en_data: dict[str, Any] | None = None, en_reply: str = "",
+        mode: str = "text", video_targets: list[float] | None = None,
     ) -> Result:
-        """同一主题加文件锁，防止两个客户端实例并发覆盖产物。"""
+        """同一主题加文件锁，防止两个客户端实例并发覆盖产物。
+
+        mode="text" 模式 A（一句话 → AI 写稿 → 画面适配配音）；
+        mode="video" 模式 B（视频定节奏：video_targets 为每段视频真实秒数，
+        提示词按秒数给字数约束，配音按自然语速，画面适配配音）。
+        """
         # 状态属于单次任务，不能跨 run() 串味（否则上一条的降级告警会出现在下一条）
         self.asset_warning = ""
-        self.english_fallback = False
         job = self.job_dir(topic)
         job.mkdir(parents=True, exist_ok=True)
         timeout = float(self.cfg.get("pipeline", "lock_timeout_seconds", 10) or 10)
@@ -964,7 +1075,9 @@ class Pipeline:
                     context=context, content_type=content_type,
                     asset_keywords=asset_keywords, speaker=speaker,
                     bilingual=bilingual, speaker_en=speaker_en,
-                    controller=controller,
+                    controller=controller, script_data=script_data,
+                    script_reply=script_reply, en_data=en_data, en_reply=en_reply,
+                    mode=mode, video_targets=video_targets,
                 )
 
     def _run_unlocked(
@@ -973,6 +1086,9 @@ class Pipeline:
         content_type: str = "", asset_keywords: str = "", speaker: str = "",
         bilingual: bool | None = None, speaker_en: str = "",
         controller: TaskController | None = None,
+        script_data: dict[str, Any] | None = None, script_reply: str = "",
+        en_data: dict[str, Any] | None = None, en_reply: str = "",
+        mode: str = "text", video_targets: list[float] | None = None,
     ) -> Result:
         plan = resolve_content_type(self.cfg, override=content_type)
         if bilingual is None:
@@ -989,7 +1105,7 @@ class Pipeline:
         if force:
             for f in (
                 "script.json", "script.meta.json", "script_en.json", "script_en.meta.json",
-                "assets.json", "assets.meta.json",
+                "assets.json", "assets.meta.json", "slice.json",
                 "voice.wav", "voice.json", "subtitle.srt",
                 "voice_en.wav", "voice_en.json", "subtitle_en.srt",
             ):
@@ -1004,23 +1120,30 @@ class Pipeline:
                         p.unlink(missing_ok=True)
                     except OSError as exc:
                         logger.warning(f"强制重生成：跳过清理 {p.name}：{exc}")
-        ck(1, "生成脚本")
+        ck(1, "准备脚本")
         script = self.step_script(
             topic, job, progress, context=context, plan=plan,
-            asset_keywords=asset_keywords,
+            asset_keywords=asset_keywords, script_data=script_data,
+            script_reply=script_reply, mode=mode, video_targets=video_targets,
         )
         ck(2, "准备素材")
         assets = self.step_assets(script, job, progress, local_files=local_files, controller=controller)
         ck(3, "生成配音")
         voice = self.step_voice(script, job, progress, speaker=speaker, controller=controller)
+        # 视频配旁白：拿到每句真实时长后，才按它把源视频切成对应段
+        assets = self.step_slice(
+            assets, voice, job, progress, mode=mode, local_files=local_files,
+        )
         ck(4, "生成字幕")
         srt = self.step_subtitle(voice, job, progress)
         ck(5, "合成中文视频")
-        video = self.step_compose(assets, script, voice, srt, topic, progress)
+        video = self.step_compose(assets, script, voice, srt, topic, progress, mode=mode)
         video_duration = round(probe_duration(video), 2)
         caption_chars = sum(len(str(s.text or "")) for s in voice.segments)
         alignment = {
             "content_type": plan["label"],
+            "mode": str(mode or "text"),
+            "video_targets": [round(float(v), 2) for v in (video_targets or []) if v],
             "speaker": str(speaker or self.cfg.get("cosyvoice", "speaker", "中文女") or "中文女"),
             "topic_relevance": round(self._topic_relevance(topic, script), 2),
             "target_seconds": plan["duration"],
@@ -1051,8 +1174,10 @@ class Pipeline:
         en_warning = ""
         if bilingual:
             try:
-                ck(6, "生成英文脚本")
-                en_script = self.step_localize(script, job, progress)
+                ck(6, "准备英文脚本")
+                en_script = self.step_localize(
+                    script, job, progress, en_data=en_data, en_reply=en_reply,
+                )
                 en_speaker = str(
                     speaker_en or self.cfg.get("cosyvoice", "speaker_en", "English Female")
                     or "English Female"
@@ -1066,7 +1191,8 @@ class Pipeline:
                 srt_en = self.step_subtitle(voice_en, job, progress, suffix="_en", lang="en")
                 ck(9, "合成英文视频")
                 video_en = self.step_compose(
-                    assets, en_script, voice_en, srt_en, topic, progress, suffix="_en"
+                    assets, en_script, voice_en, srt_en, topic, progress,
+                    suffix="_en", mode=mode,
                 )
                 video_en_path, srt_en_path = str(video_en), str(srt_en)
                 duration_en = round(probe_duration(video_en), 2)
@@ -1087,13 +1213,6 @@ class Pipeline:
                 # 兜底：即使异常被吞或链路中途挂起后恢复，也必须给出明确提示
                 en_warning = "英文版未产出成片（链路未完成）"
                 logger.warning(en_warning)
-            if self.english_fallback and video_en_path:
-                fallback_tip = (
-                    "英文脚本未取回豆包本地化结果，已用分镜关键词生成通用英文字幕；"
-                    "如需逐句地道英文，请检查豆包窗口/脚本复制坐标后勾「忽略缓存」重试。"
-                )
-                en_warning = (en_warning + " " + fallback_tip).strip()
-                logger.warning(fallback_tip)
 
         logger.info(
             f"任务完成：耗时 {round(time.time() - started, 1)}s，"
@@ -1111,7 +1230,7 @@ class Pipeline:
             shots=len(assets),
             elapsed=round(time.time() - started, 1),
             engine={
-                "script": "mock" if self.mock else "doubao-desktop",
+                "script": "mock" if self.mock else "manual-bridge",
                 "assets": (
                     "local-normalized" if local_files else
                     ("mock" if self.mock else str(self.cfg.get("pipeline", "asset_source", "auto")))

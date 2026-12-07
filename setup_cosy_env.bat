@@ -100,7 +100,7 @@ if not exist "CosyVoice\pretrained_models\Fun-CosyVoice3-0.5B\llm.pt" (
 :MODEL_DONE
 echo [OK] Model ready: CosyVoice\pretrained_models\Fun-CosyVoice3-0.5B
 
-.venv-cosy\Scripts\python.exe -c "import streamlit, loguru, toml, requests, PIL, imageio_ffmpeg, pyautogui, pyperclip; print('[OK] Client dependencies verified')"
+.venv-cosy\Scripts\python.exe -c "import streamlit, loguru, toml, requests, PIL, imageio_ffmpeg; print('[OK] Client dependencies verified')"
 if errorlevel 1 (
     echo [ERROR] Client dependencies are still incomplete after installation.
     pause

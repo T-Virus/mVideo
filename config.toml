@@ -1,55 +1,10 @@
 # 离线视频客户端配置
-# 所有坐标以 1920x1080 为基准，其他分辨率自动按比例缩放
 
 [app]
 # 界面标题固定为「离线视频客户端」，界面语言随系统/浏览器设置。
 # 日志级别通过环境变量控制，例如：OFFLINE_CLIENT_LOG=DEBUG 启动客户端.bat
-
-[doubao]
-# 豆包客户端路径，留空自动探测
-executable = ""
-# 生成图片的下载目录，留空用 ~/Downloads
-download_dir = ""
-# 生成后等待秒数（实测约 38s，留余量）
-image_wait_seconds = 45
-# 脚本生成等待秒数
-script_wait_seconds = 30
-# 轮询取回复的间隔秒数
-poll_seconds = 5
-# 回车发送无效时改为 true，改用下面的 send 坐标点发送按钮
-use_send_button = false
-# 图片生成后是否点击对话中图片工具条的下载按钮
-click_download = true
-# 下载等待秒数（图片出现在对话里后，点下载再等多久）
-download_wait_seconds = 20
-# 按钮视觉定位：运行 `python main.py calibrate-buttons` 采集按钮模板后自动生效。
-# 没有模板时自动回退到下面的基准坐标，不影响原有流程。
-vision_enabled = true
-vision_search_radius = 220
-# 匹配度阈值，调低更容易命中但可能误点；0.86 对豆包默认主题够用
-vision_threshold = 0.86
-# 模板目录，留空用 storage/cache/templates
-template_dir = ""
-# 界面坐标；豆包改版后运行 calibrate-buttons 重新采集，或手动改这里
-# 程序先悬停 copy_hover 让复制按钮浮现，再定位 script_copy 附近的图标。
-# 若取回复失败，查看 storage/cache/copy_fail_*.png 现场截图。
-[doubao.coords]
-input = [900, 965]
-send = [1416, 985]
-new_chat = [272, 52]
-script_copy = [631, 848]
-# 回复正文上的稳定悬停点，用来让复制按钮浮现
-copy_hover = [980, 500]
-script_reply = [980, 500]
-# 对话中生成的图片中心（悬停它才会让下载按钮浮现）
-image_hover = [202, 576]
-# 悬停后出现的圆形下载按钮坐标（用 main.py calibrate-image-download 校准）
-image_download = [773, 887]
-# 旧顶栏下载坐标（一般不用）
-download = [1865, 104]
-close_preview = [1896, 59]
-image_mode = [969, 965]
-video_mode = [1164, 965]
+# 文案由界面给「复制给 AI」的提示词，用户在任意 AI 客户端操作，再把回复粘回来。
+# 豆包 GUI 自动化已移除，不再需要任何窗口坐标或按钮模板。
 
 [hot]
 # 热门选题：默认内容方向（页面上可临时改）
@@ -58,8 +13,6 @@ category = "宠物"
 lookback_days = 7
 # 一次归纳几条选题
 plan_count = 3
-# 豆包联网检索的等待秒数，慢时可调大
-wait_seconds = 90
 # 选题缓存有效期（小时）；超时后强制重新检索，0 表示永不过期
 cache_max_age_hours = 24
 
@@ -118,14 +71,15 @@ fade_ms = 20
 rms_target = 3200
 
 [script]
-# 内容类型：talk 纯口播干货 / tutorial 教程步骤 / story 剧情反转 / review 探店测评
-# pet 宠物搞笑 / knowledge 知识科普 / sales 带货种草
+# 拍法（只管怎么讲，题材在第一步的「找点子」里选）：
+# talk 口播讲解 / tutorial 步骤教程 / story 剧情演绎 / review 测评对比
+# knowledge 知识科普 / sales 种草推荐
 content_type = "talk"
-# 参考时长与分镜数；0 = 按内容类型自动匹配。时长仅为建议，成片以配音真实长度为准
+# 参考时长与分镜数；0 = 按拍法自动匹配。时长仅为建议，成片以配音真实长度为准
 duration_seconds = 0
 shot_count = 0
-# 脚本风格描述
-style = "轻松有趣的科普短视频，口语化、有画面感"
+# 脚本风格；留空则用所选拍法自带的风格描述
+style = ""
 # 配音来源：captions（按分镜逐句，每句对应一个画面）/ script（整段口播）
 voice_from = "captions"
 
@@ -158,8 +112,7 @@ min_pixels = 64
 [video]
 width = 1080
 height = 1920
-fps = 25
-# 字幕字号（按画面像素，1080 宽建议 44-52）
+fps = 25# 字幕字号（按画面像素，1080 宽建议 44-52）
 subtitle_font_size = 48
 subtitle_font = "Microsoft YaHei"
 # 英文字幕字体；留空则用中文字体。字体缺失时由 fontconfig 自动回退
@@ -173,3 +126,14 @@ burn_subtitle = true
 max_clip_seconds = 6
 # 允许的画面/配音偏差上限（秒）；超过则判定合成失败，不输出错位成片
 max_av_drift_seconds = 0.5
+
+[manual]
+# 手动桥接（复制给 AI → 粘贴回复）。创作页「给 AI 的话」提示词是否默认展开；
+# 普通用户默认收起，只看到「复制给 AI / 粘贴回复」两个动作。
+prompt_expanded = false
+
+[video_tempo]
+# 配音永不变速：不用 atempo、不拉伸、不压缩。画面来适配配音。
+# 短视频比配音短时：freeze = 定格末帧（默认，画面不循环重播）
+#                  loop   = 循环播放（高级选项）
+short_video = "freeze"

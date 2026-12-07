@@ -1,23 +1,36 @@
-"""热门选题发现：让豆包联网检索近期趋势，取回后落到本地缓存。
+"""热门选题：生成提示词 → 用户复制到任意 AI 客户端 → 粘贴回复 → 校验并缓存。
 
 边界说明：
-- 豆包桌面版没有平台榜单接口，这里让它「联网检索 + 归纳趋势」，结果只作为
-  选题参考，data_source 明确标注来源，不宣称真实播放量，也不伪造数据。
-- 取回失败会明确报错，不会改用付费服务，也不会用内置假选题冒充结果。
+- AI 回复只作为选题参考，data_source 明确标注来源，不宣称真实播放量，也不伪造数据。
+- 解析失败会明确报错，不会用内置假选题冒充结果。
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from loguru import logger
 
+from .assistant import (
+    ReplyError, has_template_markers, looks_like_topics, parse_topics_reply,
+    topics_prompt,
+)
 from .config import Config
-from .doubao import DoubaoDesktop, has_template_markers
 from .utils import read_json, stable_id, write_json_atomic
 
 TOPICS_CACHE = "hot_topics.json"
+
+# 短视频常见内容方向：界面下拉直接选，不必手打；用户也可以选「自己填（自定义）」。
+# 顺序按常见度排，第一项与 [hot].category 默认值一致。
+VIDEO_CATEGORIES: tuple[str, ...] = (
+    "宠物", "美食", "搞笑", "情感", "美妆护肤", "穿搭", "母婴育儿",
+    "健身运动", "旅行", "数码科技", "汽车", "家居装修", "游戏",
+    "知识科普", "职场", "教育", "读书", "音乐", "影视", "摄影",
+    "手工DIY", "三农", "财经", "心理健康", "历史", "健康养生",
+    "探店", "生活技巧", "创业", "二次元",
+)
+CUSTOM_CATEGORY = "自己填（自定义）"
 
 
 # 选题 prompt 独有的片段：出现在字段值里说明复制到了 prompt 或历史对话
@@ -65,7 +78,6 @@ class HotTopicService:
     def __init__(self, config: Config, *, mock: bool = False) -> None:
         self.cfg = config
         self.mock = mock
-        self.doubao = DoubaoDesktop(config, mock=mock)
         self.cache_path = config.path_for("cache", TOPICS_CACHE)
 
     def _cache_path(self, label: str = "") -> Path:
@@ -75,55 +87,33 @@ class HotTopicService:
             return self.cache_path
         return self.cfg.path_for("cache", f"hot_topics_{stable_id(label)}.json")
 
-    def discover(
-        self,
-        category: str,
-        *,
-        count: int | None = None,
+    def params(
+        self, category: str, *, count: int | None = None,
         lookback_days: int | None = None,
-        wait_seconds: float | None = None,
-        controller: Any | None = None,
-    ) -> dict[str, Any]:
-        """按内容方向检索近期热门选题，缓存到 storage/cache 并返回。"""
+    ) -> tuple[str, int, int]:
+        """统一解析选题参数，prompt() 与 ingest() 共用。"""
         label = str(category or "").strip() or str(
             self.cfg.get("hot", "category", "宠物") or "宠物"
         )
         days = max(1, int(lookback_days or self.cfg.get("hot", "lookback_days", 7) or 7))
         limit = max(1, int(count or self.cfg.get("hot", "plan_count", 3) or 3))
-        wait = float(wait_seconds or self.cfg.get("hot", "wait_seconds", 90) or 90)
-        end = date.today()
-        start = end - timedelta(days=days)
+        return label, limit, days
 
-        prompt = (
-            f"你是短视频选题分析师。请联网检索 {start} 至 {end} 期间，"
-            f"抖音/小红书/视频号上与「{label}」相关的高热度短视频内容，"
-            f"归纳 {limit} 个可复制的选题方向。\n"
-            "如果拿不到实时榜单数据，data_source 写「模型趋势判断，非平台实时榜单」，"
-            "并基于已知的近期内容趋势给出方向；不要留空，不要编造具体播放量或点赞数。\n"
-            "每个方向只输出 4 个字段：title(口语化中文标题，带好奇心钩子)、"
-            "why_hot(一句话说明最近为什么火)、hook(前 3 秒钩子)、"
-            "keywords(3 个英文素材关键词数组)。\n"
-            "只输出严格 JSON：{\"data_source\":\"...\",\"topics\":["
-            "{\"title\":\"\",\"why_hot\":\"\",\"hook\":\"\",\"keywords\":[]}]}，"
-            "不要其他文字，不要 markdown 代码块。"
-        )
-        if not hasattr(self.doubao, "ask_json"):
-            raise RuntimeError(
-                "当前界面仍在运行旧版代码（DoubaoDesktop 没有 ask_json）。"
-                "请关闭黑色的客户端控制台窗口，再双击「启动客户端.bat」重启，"
-                "然后在浏览器按 Ctrl+F5 强制刷新后重试。"
-            )
-        if controller:
-            controller.checkpoint(1, 2, "豆包正在联网检索热门方向")
-        data = self.doubao.ask_json(
-            prompt,
-            validator=looks_like_topics,
-            wait_seconds=wait,
-            label="热门选题",
-            controller=controller,
-        )
-        if controller:
-            controller.checkpoint(2, 2, "整理热门选题")
+    def prompt(
+        self, category: str, *, count: int | None = None,
+        lookback_days: int | None = None,
+    ) -> str:
+        """第一步：给用户复制到任意 AI 客户端的提示词。"""
+        label, limit, days = self.params(category, count=count, lookback_days=lookback_days)
+        return topics_prompt(label, limit, days)
+
+    def ingest(
+        self, category: str, reply: str, *, count: int | None = None,
+        lookback_days: int | None = None,
+    ) -> dict[str, Any]:
+        """第二步：把用户粘回来的回复校验、整理、缓存。"""
+        label, limit, _ = self.params(category, count=count, lookback_days=lookback_days)
+        data = parse_topics_reply(reply)
         raw_items = data.get("topics") or data.get("plans") or []
         topics: list[dict[str, Any]] = []
         for item in raw_items:
@@ -154,9 +144,8 @@ class HotTopicService:
             if len(topics) >= limit:
                 break
         if not topics:
-            raise RuntimeError(
-                "豆包没有返回可用的热门选题（可能生成未完成或被折叠遮挡）。"
-                f"请重试，或调大 [hot].wait_seconds（当前 {wait:.0f}s）。系统不会伪造热门数据。"
+            raise ReplyError(
+                "这次回复里没有可用的选题。请让 AI 按原来的要求重新列几个，再粘回来。"
             )
 
         result = {

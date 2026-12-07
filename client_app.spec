@@ -11,7 +11,7 @@ datas = [
 for p in (root / "offline_client").glob("*.py"):
     datas.append((str(p), "offline_client"))
 # Streamlit 通过 importlib.metadata 读取自身版本，冻结版必须保留 dist-info。
-for package in ("streamlit", "imageio-ffmpeg", "Pillow", "numpy"):
+for package in ("streamlit", "imageio-ffmpeg", "Pillow"):
     datas.extend(copy_metadata(package))
 datas.extend(collect_data_files("streamlit"))
 
@@ -23,7 +23,8 @@ a = Analysis(
     # Streamlit 1.67 会通过 importlib 动态加载 magic_funcs 等运行期模块；
     # 仅靠静态分析会漏收，导致冻结版页面执行时 ModuleNotFoundError。
     hiddenimports=[
-        "offline_client.pipeline", "offline_client.compose", "offline_client.doubao", "offline_client.tts",
+        "offline_client.pipeline", "offline_client.compose", "offline_client.assistant",
+        "offline_client.doubao", "offline_client.tts",
         *collect_submodules("streamlit"),
     ],
     hookspath=[],

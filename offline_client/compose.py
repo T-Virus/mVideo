@@ -16,8 +16,23 @@ from .config import Config, ffmpeg_exe
 from .utils import probe_duration, run_cmd, stable_id
 
 
-def render_signature(cfg: Config) -> str:
-    """渲染配置指纹：任何影响画面的配置变化都必须让成片缓存失效。"""
+def short_video_mode(cfg: Config) -> str:
+    """短视频比配音短时的画面适配策略（配音永不变速，画面来适配）。
+
+    freeze（默认）：定格末帧补齐，不循环重播；loop：循环播放（高级选项）。
+    """
+    mode = str(cfg.get("video_tempo", "short_video", "freeze") or "freeze").strip().lower()
+    return mode if mode in {"freeze", "loop"} else "freeze"
+
+
+def render_signature(
+    cfg: Config, order_sig: str = "", align_mode: str = "",
+) -> str:
+    """渲染配置指纹：任何影响画面的配置变化都必须让成片缓存失效。
+
+    order_sig 是素材顺序哈希、align_mode 是画面适配模式——调素材顺序或换
+    定格/循环策略都必须重新合成，哪怕其余渲染参数一个没动。
+    """
     keys = {
         "width": int(cfg.get("video", "width", 1080) or 1080),
         "height": int(cfg.get("video", "height", 1920) or 1920),
@@ -27,6 +42,8 @@ def render_signature(cfg: Config) -> str:
         "subtitle_font_en": str(cfg.get("video", "subtitle_font_en", "") or ""),
         "subtitle_font_size": int(cfg.get("video", "subtitle_font_size", 48) or 48),
         "burn_subtitle": bool(cfg.get("video", "burn_subtitle", True)),
+        "asset_order": str(order_sig or ""),
+        "align_mode": str(align_mode or short_video_mode(cfg)),
     }
     return stable_id(json.dumps(keys, ensure_ascii=False, sort_keys=True))
 
@@ -38,8 +55,16 @@ class Shot:
     keyword: str = ""
 
 
+VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
+
+
 def rescale_shots(assets: list[dict], weights: list[float], total: float, max_clip: float = 6.0) -> list[Shot]:
-    """把 N 个素材按时长权重分配到总音频时长上。"""
+    """把 N 个素材按时长权重分配到总音频时长上。
+
+    视频素材永远只出一个片段：比配音短就定格末帧、比配音长就裁剪，
+    绝不拆成多段重播（「画面不出现循环重播」是硬性验收标准）。
+    图片素材没有运动，重复拼接观感等同定格，仍按 max_clip 拆分。
+    """
     if not assets:
         return []
     w = [max(0.1, x) for x in weights]
@@ -47,8 +72,12 @@ def rescale_shots(assets: list[dict], weights: list[float], total: float, max_cl
     shots: list[Shot] = []
     for asset, r in zip(assets, ratio):
         dur = max(0.8, total * r)
-        # 单个镜头过长时拆成多个重复片段，避免一个画面停太久
-        count = max(1, int(dur / max_clip + 0.5))
+        is_video = Path(str(asset.get("path") or "")).suffix.lower() in VIDEO_SUFFIXES
+        if is_video:
+            count = 1
+        else:
+            # 单个静态画面过长时拆成多个片段，避免一个画面停太久
+            count = max(1, int(dur / max_clip + 0.5))
         per = dur / count
         for _ in range(count):
             shots.append(
@@ -81,21 +110,26 @@ def build_clip(shot: Shot, index: int, workdir: Path, cfg: Config) -> Path:
     dur = shot.duration
 
     is_image = shot.path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+    # 画面适配配音（配音永不变速）：短视频定格末帧，长视频裁剪。
+    # 循环重播只在 [video_tempo].short_video = "loop" 的高级选项下启用。
+    too_short = bool(not is_image and sdur and sdur < dur - 0.05)
+    freeze = too_short and short_video_mode(cfg) == "freeze"
     args: list[str] = [ffmpeg_exe(), "-y"]
     if is_image:
         # 静态图必须 loop，否则只生成 1 帧，输出是空容器
         args += ["-loop", "1"]
-    elif sdur and sdur < dur - 0.05:
+    elif too_short and not freeze:
         args += ["-stream_loop", "-1"]
     args += ["-i", str(shot.path)]
 
     # 横屏素材塞进竖屏画面：用高斯模糊背景 + 完整前景，避免大面积黑边
     target_ratio, src_ratio = width / height, (sw / sh if sh else target_ratio)
+    tpad = f",tpad=stop_mode=clone:stop_duration={dur - sdur:.3f}" if freeze else ""
     trim = f",trim=duration={dur:.3f},setpts=PTS-STARTPTS" if not is_image else ""
     if src_ratio and abs(src_ratio - target_ratio) < 0.18:
         vf = (
             f"scale={width}:{height}:force_original_aspect_ratio=increase,"
-            f"crop={width}:{height},setsar=1,fps={fps}{trim}"
+            f"crop={width}:{height},setsar=1,fps={fps}{tpad}{trim}"
         )
         args += ["-vf", vf]
     else:
@@ -103,7 +137,7 @@ def build_clip(shot: Shot, index: int, workdir: Path, cfg: Config) -> Path:
             f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
             f"crop={width}:{height},gblur=sigma=26,eq=brightness=-0.1[bg];"
             f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease[fg];"
-            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps={fps}{trim}[vout]"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps={fps}{tpad}{trim}[vout]"
         )
         args += ["-filter_complex", fc, "-map", "[vout]"]
 

@@ -21,7 +21,7 @@ echo Starting. Browser will open http://127.0.0.1:8650
 echo Close this window to stop the service.
 echo.
 
-"%PY%" -c "import streamlit, loguru, toml, requests, PIL, imageio_ffmpeg, pyautogui, pyperclip" >nul 2>nul
+"%PY%" -c "import streamlit, loguru, toml, requests, PIL, imageio_ffmpeg" >nul 2>nul
 if errorlevel 1 (
     echo [ERROR] Python environment is missing client dependencies.
     echo         Run setup_cosy_env.bat or python -m pip install -r requirements.txt first.

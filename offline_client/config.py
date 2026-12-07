@@ -24,15 +24,6 @@ class Config:
     def get(self, section: str, key: str, default: Any = None) -> Any:
         return self.data.get(section, {}).get(key, default)
 
-    @property
-    def doubao_coords(self) -> dict[str, list[int]]:
-        return dict(self.data.get("doubao", {}).get("coords", {}))
-
-    @property
-    def download_root(self) -> Path:
-        raw = str(self.get("doubao", "download_dir", "") or "").strip()
-        return Path(raw).expanduser() if raw else (Path.home() / "Downloads")
-
     def path_for(self, *parts: str) -> Path:
         return STORAGE.joinpath(*parts)
 

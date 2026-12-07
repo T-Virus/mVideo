@@ -168,6 +168,30 @@ def read_json(path: str | Path, default: Any = None, *, label: str = "") -> Any:
         return default
 
 
+def suggest_clip_seconds(zh_caption: str, en_caption: str = "") -> float:
+    """按字幕长度估算该段视频的推荐时长（秒），供上传画面时参考。
+
+    基准与脚本提示词同源：中文约 4 字/秒，英文约 2.5 词/秒。
+    做双语时取中英两者较大值——同一画面要配两种语言的配音，
+    画面按配音适配（短视频定格末帧、长视频裁剪），配音永不变速。
+    结果向上取整到 0.5 秒，避免刚好卡在边界；无字幕返回 0。
+    """
+    import math
+
+    zh = str(zh_caption or "")
+    en = str(en_caption or "")
+    zh_chars = sum(1 for c in zh if "\u4e00" <= c <= "\u9fff")
+    en_words = len(re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?|\d+(?:\.\d+)?", en))
+    secs: list[float] = []
+    if zh_chars:
+        secs.append(zh_chars / 4.0)
+    if en_words:
+        secs.append(en_words / 2.5)
+    if not secs:
+        return 0.0
+    return max(0.5, math.ceil(max(secs) * 2) / 2)
+
+
 def video_job_dir(video: str | Path, cfg: Any) -> Path | None:
     """由成片定位任务目录：优先读渲染元信息里的 job_id，旧产物按主题 slug 回退。
 

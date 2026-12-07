@@ -34,10 +34,12 @@ class _FakeCfg:
 
 
 def _valid_topic_payload() -> dict:
+    from datetime import datetime, timedelta
+
     return {
         "data_source": "模型趋势判断，非平台实时榜单",
         "category": "宠物",
-        "generated_at": "2026-12-03T09:00:00",
+        "generated_at": (datetime.now() - timedelta(hours=1)).isoformat(timespec="seconds"),
         "topics": [{
             "title": "猫咪为什么喜欢钻纸箱",
             "why_hot": "冬天流浪动物救助话题升温",
@@ -148,10 +150,8 @@ class TestPipelineStateReset(unittest.TestCase):
             with patch("offline_client.config.STORAGE", Path(td)):
                 pipeline = Pipeline(Config(), mock=True)
                 pipeline.asset_warning = "上一条的降级告警"
-                pipeline.english_fallback = True
                 pipeline.run("状态重置测试", progress=lambda *a: None, force=True, bilingual=False)
                 self.assertEqual(pipeline.asset_warning, "")
-                self.assertFalse(pipeline.english_fallback)
 
 
 class TestConfigAndMetadata(unittest.TestCase):
@@ -172,10 +172,14 @@ class TestConfigAndMetadata(unittest.TestCase):
             name = line.split(">=")[0].split("==")[0].strip().lower()
             self.assertTrue(any(name in d for d in deps), f"{name} 缺少打包依赖声明")
 
-    def test_main_uses_atomic_config_write(self):
+    def test_main_exposes_manual_bridge_commands(self):
+        """CLI 提供手动桥接的提示词/回复入口，且不再有豆包 GUI 校准命令。"""
         text = (ROOT / "main.py").read_text(encoding="utf-8")
-        self.assertNotIn("cfg_path.write_text", text)
-        self.assertIn("atomic_write_text(cfg_path, text)", text)
+        self.assertIn("def cmd_script", text)
+        self.assertIn("def cmd_ingest", text)
+        self.assertIn("def cmd_topics", text)
+        self.assertNotIn("calibrate-buttons", text)
+        self.assertNotIn("DoubaoDesktop", text)
 
 
 class TestAudioUrlValidation(unittest.TestCase):
