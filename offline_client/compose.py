@@ -90,15 +90,52 @@ def rescale_shots(assets: list[dict], weights: list[float], total: float, max_cl
     return shots
 
 
+_SIZE_CACHE: dict[str, tuple[int, int, int, int, float]] = {}
+
+
 def _probe_size(path: Path) -> tuple[int, int, float]:
-    """用 ffmpeg -i 解析宽高和时长（不依赖 ffprobe）。"""
-    p = run_cmd([ffmpeg_exe(), "-hide_banner", "-i", str(path)], timeout=30, check=False)
+    """用 ffmpeg -i 解析宽高和时长（不依赖 ffprobe），按文件指纹缓存。"""
+    key = str(path)
+    try:
+        st_ = path.stat()
+        sig = (st_.st_mtime_ns, st_.st_size)
+    except OSError:
+        sig = None
+    if sig:
+        hit = _SIZE_CACHE.get(key)
+        if hit and hit[:2] == sig:
+            return hit[2], hit[3], hit[4]
+    p = run_cmd([ffmpeg_exe(), "-hide_banner", "-i", key], timeout=30, check=False)
     import re
 
     text = p.stderr or ""
     m = re.search(r"Video:.*?(\d{2,5})x(\d{2,5})", text)
     w, h = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
-    return w, h, probe_duration(path)
+    dur = probe_duration(path)
+    if sig:
+        if len(_SIZE_CACHE) >= 512:
+            _SIZE_CACHE.clear()
+        _SIZE_CACHE[key] = (sig[0], sig[1], w, h, dur)
+    return w, h, dur
+
+
+def _clip_cache_file(shot_path: Path, dur: float, cfg: Config) -> Path | None:
+    """clip 缓存文件路径：源文件指纹 + 输出参数决定，参数或素材一变即失效。"""
+    try:
+        st_ = shot_path.stat()
+    except OSError:
+        return None
+    payload = {
+        "src": f"{shot_path}|{st_.st_mtime_ns}|{st_.st_size}",
+        "dur": round(float(dur), 3),
+        "w": int(cfg.get("video", "width", 1080) or 1080),
+        "h": int(cfg.get("video", "height", 1920) or 1080),
+        "fps": int(cfg.get("video", "fps", 25) or 25),
+        "tempo": short_video_mode(cfg),
+    }
+    return cfg.path_for(
+        "cache", "clips", stable_id(json.dumps(payload, ensure_ascii=False, sort_keys=True)) + ".mp4",
+    )
 
 
 def build_clip(shot: Shot, index: int, workdir: Path, cfg: Config) -> Path:
@@ -110,6 +147,11 @@ def build_clip(shot: Shot, index: int, workdir: Path, cfg: Config) -> Path:
     dur = shot.duration
 
     is_image = shot.path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+    # 片段级缓存：只改字幕样式/烧录开关等不影响画面的参数时，clip 直接复用，
+    # 不再整条重编码（合成大头是逐 clip 的 libx264）。
+    cache_file = _clip_cache_file(shot.path, dur, cfg)
+    if cache_file is not None and cache_file.is_file() and probe_duration(cache_file) >= 0.3:
+        return cache_file
     # 画面适配配音（配音永不变速）：短视频定格末帧，长视频裁剪。
     # 循环重播只在 [video_tempo].short_video = "loop" 的高级选项下启用。
     too_short = bool(not is_image and sdur and sdur < dur - 0.05)
@@ -148,6 +190,12 @@ def build_clip(shot: Shot, index: int, workdir: Path, cfg: Config) -> Path:
         "-movflags", "+faststart", str(out),
     ]
     run_cmd(args)
+    if cache_file is not None:
+        try:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(out, cache_file)
+        except OSError as exc:
+            logger.warning(f"clip 缓存写入失败（不影响本次结果）：{exc}")
     return out
 
 

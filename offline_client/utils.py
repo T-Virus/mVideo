@@ -297,9 +297,36 @@ def run_cmd(
     return proc
 
 
+_PROBE_CACHE: dict[str, tuple[int, int, float]] = {}
+
+
 def probe_duration(path: str | Path) -> float:
-    """探测音频/视频时长，优先 ffprobe，回退解析 ffmpeg -i 的 stderr。"""
-    path = str(path)
+    """探测音频/视频时长，按（路径、mtime、大小）缓存，同一文件只探一次。
+
+    界面 rerun、合成循环里对同一素材会反复探测；不缓存的话每次都起一个
+    ffprobe 子进程，纯浪费。文件被改写后 mtime/大小变化，自动重新探测。
+    """
+    p = Path(path)
+    key = str(p)
+    try:
+        st_ = p.stat()
+        sig = (st_.st_mtime_ns, st_.st_size)
+    except OSError:
+        sig = None
+    if sig:
+        hit = _PROBE_CACHE.get(key)
+        if hit and hit[:2] == sig:
+            return hit[2]
+    duration = _probe_duration_raw(p)
+    if sig:
+        if len(_PROBE_CACHE) >= 512:
+            _PROBE_CACHE.clear()
+        _PROBE_CACHE[key] = (sig[0], sig[1], duration)
+    return duration
+
+
+def _probe_duration_raw(p: Path) -> float:
+    path = str(p)
     probe = ffprobe_exe()
     if probe:
         proc = run_cmd(
@@ -317,3 +344,89 @@ def probe_duration(path: str | Path) -> float:
         h, m, s = match.groups()
         return int(h) * 3600 + int(m) * 60 + float(s)
     return 0.0
+
+
+def dir_size(path: str | Path) -> int:
+    """目录总字节数（目录不存在返回 0）。"""
+    root = Path(path)
+    if not root.is_dir():
+        return 0
+    return sum(f.stat().st_size for f in root.rglob("*") if f.is_file())
+
+
+def cleanup_storage(cfg, *, now: float | None = None) -> dict[str, Any]:
+    """清理可再生成的缓存，返回释放量报告。规则保守，正在用的都不碰：
+
+    - cache/（切片段、clip 缓存）：只删 2 小时前的文件，最坏是下次合成重切/重编码；
+    - jobs/：没有任何对应成片、且 24 小时内没动过的目录视为孤儿（失败/半途任务），删除；
+    - assets/：没有被任何存活任务引用、且超过 7 天的素材文件，删除。
+    """
+    import shutil
+
+    now = time.time() if now is None else now
+    report: dict[str, Any] = {
+        "cache_files": 0, "freed_cache": 0,
+        "jobs_removed": 0, "freed_jobs": 0,
+        "assets_removed": 0, "freed_assets": 0,
+    }
+    cache_root = cfg.path_for("cache")
+    if cache_root.is_dir():
+        for f in cache_root.rglob("*"):
+            if not f.is_file() or now - f.stat().st_mtime <= 2 * 3600:
+                continue
+            size = f.stat().st_size
+            try:
+                f.unlink()
+            except OSError:
+                continue
+            report["cache_files"] += 1
+            report["freed_cache"] += size
+
+    jobs_root = cfg.path_for("jobs")
+    out_dir = cfg.path_for("output")
+    out_stems = [p.stem for p in out_dir.glob("*.mp4")] if out_dir.is_dir() else []
+    if jobs_root.is_dir():
+        for jd in jobs_root.iterdir():
+            if not jd.is_dir():
+                continue
+            mtimes = [f.stat().st_mtime for f in jd.rglob("*") if f.is_file()]
+            if now - max(mtimes, default=0.0) < 24 * 3600:
+                continue  # 近期还在用（可能正在跑），不动
+            slug_part = jd.name.split("_", 1)[1] if "_" in jd.name else jd.name
+            if any(s == slug_part or s.startswith(slug_part + "_") for s in out_stems):
+                continue
+            freed = dir_size(jd)
+            shutil.rmtree(jd, ignore_errors=True)
+            if not jd.exists():
+                report["jobs_removed"] += 1
+                report["freed_jobs"] += freed
+
+    referenced: set[str] = set()
+    if jobs_root.is_dir():
+        for aj in jobs_root.glob("*/assets.json"):
+            data = read_json(aj, default=[])
+            for asset in data if isinstance(data, list) else []:
+                if isinstance(asset, dict) and asset.get("path"):
+                    try:
+                        referenced.add(str(Path(str(asset["path"])).resolve()))
+                    except OSError:
+                        pass
+    assets_root = cfg.path_for("assets")
+    if assets_root.is_dir():
+        for f in assets_root.rglob("*"):
+            if not f.is_file() or now - f.stat().st_mtime <= 7 * 86400:
+                continue
+            try:
+                resolved = str(f.resolve())
+            except OSError:
+                continue
+            if resolved in referenced:
+                continue
+            size = f.stat().st_size
+            try:
+                f.unlink()
+            except OSError:
+                continue
+            report["assets_removed"] += 1
+            report["freed_assets"] += size
+    return report

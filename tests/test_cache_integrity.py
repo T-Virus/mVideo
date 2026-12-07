@@ -21,7 +21,9 @@ from offline_client.pipeline import (
     Pipeline, script_content_signature, script_signature,
 )
 from offline_client.tts import Segment
-from offline_client.utils import read_json, write_json_atomic
+from offline_client.utils import (
+    cleanup_storage, dir_size, read_json, write_json_atomic,
+)
 
 TOPIC = "猫咪为什么喜欢纸箱"
 
@@ -272,6 +274,69 @@ class PipelineCacheTests(unittest.TestCase):
         self.assertFalse(looks_like_zh_script(en))
         page = "prompt:" + __import__("json").dumps(zh, ensure_ascii=False) + "\nreply:" + __import__("json").dumps(en, ensure_ascii=False)
         self.assertEqual(extract_json(page, validator=looks_like_en_script), en)
+
+
+class StorageCleanupTests(unittest.TestCase):
+    """体检页「清理可再生成缓存」的规则：正在用/近期用/被引用的都不能动。"""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.storage = self.root / "storage"
+        self.storage_patch = patch.object(config_mod, "STORAGE", self.storage)
+        self.storage_patch.start()
+        source = Path(__file__).resolve().parent.parent / "config.toml"
+        self.cfg_path = self.root / "config.toml"
+        self.cfg_path.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+        self.cfg = Config(self.cfg_path)
+        self.cfg.ensure_dirs()
+        self.now = time.time()
+
+    def tearDown(self) -> None:
+        self.storage_patch.stop()
+        self.tmp.cleanup()
+
+    def _aged(self, rel: str, age_sec: float, data: bytes = b"x" * 64) -> Path:
+        p = self.storage / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+        os.utime(p, (self.now - age_sec, self.now - age_sec))
+        return p
+
+    def test_cleanup_respects_age_reference_rules(self) -> None:
+        old_clip = self._aged("cache/clips/a.mp4", 3 * 3600)
+        new_clip = self._aged("cache/clips/b.mp4", 60)
+        self._aged("output/live-topic.mp4", 10 * 86400)
+        live_job = self._aged("jobs/11111111_live-topic/script.json", 10 * 86400)
+        dead_job = self._aged("jobs/22222222_dead-topic/script.json", 30 * 86400)
+        fresh_job = self._aged("jobs/33333333_fresh-topic/script.json", 60)
+        referenced_asset = self._aged("assets/x.png", 10 * 86400)
+        self._aged(
+            "jobs/33333333_fresh-topic/assets.json", 60,
+            __import__("json").dumps([{"path": str(referenced_asset)}]).encode("utf-8"),
+        )
+        orphan_asset = self._aged("assets/y.png", 10 * 86400)
+        fresh_asset = self._aged("assets/z.png", 60)
+
+        rep = cleanup_storage(self.cfg, now=self.now)
+
+        self.assertFalse(old_clip.exists(), "2 小时前的渲染缓存应被清理")
+        self.assertTrue(new_clip.exists(), "刚写入的缓存不能动（可能正在用）")
+        self.assertFalse(dead_job.parent.exists(), "无成片且超 24 小时的孤儿任务应删除")
+        self.assertTrue(live_job.exists(), "有对应成片的任务缓存必须保留")
+        self.assertTrue(fresh_job.exists(), "近期任务（可能在跑）不能动")
+        self.assertTrue(referenced_asset.exists(), "被存活任务引用的素材不能删")
+        self.assertFalse(orphan_asset.exists(), "未引用且超 7 天的素材应删除")
+        self.assertTrue(fresh_asset.exists(), "新上传素材（可能还没生成）不能删")
+        self.assertEqual(rep["cache_files"], 1)
+        self.assertEqual(rep["jobs_removed"], 1)
+        self.assertEqual(rep["assets_removed"], 1)
+        self.assertGreater(rep["freed_cache"] + rep["freed_jobs"] + rep["freed_assets"], 0)
+
+    def test_dir_size_sums_files(self) -> None:
+        self._aged("assets/big.png", 0, b"y" * 1000)
+        self.assertEqual(dir_size(self.storage / "assets"), 1000)
+        self.assertEqual(dir_size(self.storage / "missing"), 0)
 
 
 if __name__ == "__main__":

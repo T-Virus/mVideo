@@ -229,17 +229,15 @@ class Pipeline:
         duration, shots_n = int(plan["duration"]), int(plan["shots"])
         style = str(self.cfg.get("script", "style", "科普短视频"))
         external = script_data is not None or bool(str(script_reply or "").strip())
-        wanted_sig = (
-            "manual:" + script_content_signature(script_data) if script_data is not None
-            else "manual:" + stable_id(str(script_reply or "").strip())
-            if external
-            else script_signature(
+        if script_data is not None:
+            wanted_sig = "manual:" + script_content_signature(script_data)
+        elif external:
+            wanted_sig = "manual:" + stable_id(str(script_reply or "").strip())
+        else:
+            wanted_sig = script_signature(
                 topic, context, plan, asset_keywords, style,
                 mode=mode, video_targets=video_targets,
             )
-        )
-        if external:
-            wanted_sig = "manual:" + wanted_sig
         if cache.is_file():
             cached = read_json(cache, label="脚本缓存")
             cached_meta = read_json(meta, default={}, label="脚本缓存元信息")
@@ -279,8 +277,8 @@ class Pipeline:
         progress and progress(1, 5, "准备脚本")
         if not self.mock and not external:
             raise ReplyError(
-                "还没有稿子。点上面的「复制给 AI」去任意 AI 客户端写一段，"
-                "再把回复粘回来；不想用 AI 也可以自己直接写。"
+                "还没有稿子。点上面「✏️ 写稿（稿子）」，去任意 AI 客户端写一段，"
+                "再把回复粘回来并保存；不想用 AI 也可以自己直接写。"
             )
         data: dict[str, Any] = {}
         if script_data is not None:
@@ -506,8 +504,8 @@ class Pipeline:
             )
         else:
             raise ReplyError(
-                "还没有英文稿。点上面的「复制给 AI」写一段英文，"
-                "再把回复粘回来；不想做英文版，把开关关掉就行。"
+                "还没有英文稿。展开「写英文稿」，把英文回复粘进来并保存；"
+                "不想做英文版，把开关关掉就行。"
             )
         if self._english_ratio(en) < 0.7:
             raise ReplyError(
