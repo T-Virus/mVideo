@@ -111,7 +111,7 @@ class RenderSignatureTests(_TmpCfg):
 
         calls: list[int] = []
 
-        def fake_compose(assets, weights, voice_path, duration, srt_path, o, cfg):
+        def fake_compose(assets, weights, voice_path, duration, srt_path, o, cfg, bgm=None, bgm_volume=None):
             calls.append(1)
             o.write_bytes(b"x" * 20_000)
             stamp = time.time() + 30

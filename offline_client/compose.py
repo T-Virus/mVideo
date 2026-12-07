@@ -26,12 +26,12 @@ def short_video_mode(cfg: Config) -> str:
 
 
 def render_signature(
-    cfg: Config, order_sig: str = "", align_mode: str = "",
+    cfg: Config, order_sig: str = "", align_mode: str = "", bgm_sig: str = "",
 ) -> str:
-    """渲染配置指纹：任何影响画面的配置变化都必须让成片缓存失效。
+    """渲染配置指纹：任何影响成片的配置变化都必须让成片缓存失效。
 
-    order_sig 是素材顺序哈希、align_mode 是画面适配模式——调素材顺序或换
-    定格/循环策略都必须重新合成，哪怕其余渲染参数一个没动。
+    order_sig 是素材顺序哈希、align_mode 是画面适配模式、bgm_sig 是 BGM
+    文件指纹——换 BGM 音乐（哪怕内容没变时长/音量变了）也必须重新混音。
     """
     keys = {
         "width": int(cfg.get("video", "width", 1080) or 1080),
@@ -44,6 +44,7 @@ def render_signature(
         "burn_subtitle": bool(cfg.get("video", "burn_subtitle", True)),
         "asset_order": str(order_sig or ""),
         "align_mode": str(align_mode or short_video_mode(cfg)),
+        "bgm": str(bgm_sig or ""),
     }
     return stable_id(json.dumps(keys, ensure_ascii=False, sort_keys=True))
 
@@ -227,15 +228,43 @@ def concat_clips(clips: list[Path], out: Path, workdir: Path) -> Path:
     return out
 
 
-def mux_audio(video: Path, voice: Path, out: Path, duration: float) -> Path:
+def prepare_bgm(src: Path, duration: float, out: Path) -> Path:
+    """BGM 时长适配：比成片短就循环补齐，比成片长就剪裁——一条命令同时做到。
+
+    -stream_loop -1 无限循环源音频，-t 在目标时长处截断：不足靠循环补满，
+    超长在目标点收尾。统一转成 44100Hz 双声道 wav，供混音直接叠加。
+    """
     run_cmd([
-        ffmpeg_exe(), "-y", "-i", str(video), "-i", str(voice),
-        "-filter_complex",
-        "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=1.0[aout]",
+        ffmpeg_exe(), "-y", "-stream_loop", "-1", "-i", str(src),
+        "-t", f"{duration:.3f}", "-vn", "-ac", "2", "-ar", "44100",
+        "-c:a", "pcm_s16le", str(out),
+    ])
+    return out
+
+
+def mux_audio(
+    video: Path, voice: Path, out: Path, duration: float,
+    bgm: Path | None = None, bgm_volume: float = 0.25,
+) -> Path:
+    """混入配音；给了 bgm 就把背景音乐以低音量叠在配音上（配音为主，不抢人声）。"""
+    args = [ffmpeg_exe(), "-y", "-i", str(video), "-i", str(voice)]
+    if bgm is not None:
+        args += ["-i", str(bgm)]
+        fc = (
+            "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[vc];"
+            "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,"
+            f"volume={bgm_volume:.3f}[bg];"
+            "[vc][bg]amix=inputs=2:duration=first:normalize=0[aout]"
+        )
+    else:
+        fc = "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=1.0[aout]"
+    args += [
+        "-filter_complex", fc,
         "-map", "0:v:0", "-map", "[aout]", "-c:v", "copy",
         "-c:a", "aac", "-b:a", "128k", "-ar", "44100",
         "-t", f"{duration:.3f}", "-movflags", "+faststart", str(out),
-    ])
+    ]
+    run_cmd(args)
     return out
 
 
@@ -370,6 +399,8 @@ def compose(
     srt: Path | None,
     output: Path,
     cfg: Config,
+    bgm: Path | None = None,
+    bgm_volume: float | None = None,
 ) -> Path:
     if not assets:
         raise RuntimeError("没有可用素材，无法合成")
@@ -390,7 +421,19 @@ def compose(
     except RuntimeError:
         shutil.rmtree(workdir, ignore_errors=True)
         raise
-    voiced = mux_audio(silent, voice_path, workdir / "voiced.mp4", voice_duration)
+    bgm_file: Path | None = None
+    if bgm is not None and Path(bgm).is_file():
+        # 先按成片时长把 BGM 循环补齐/剪裁好，再和人声一起混
+        bgm_file = prepare_bgm(Path(bgm), voice_duration, workdir / "bgm.wav")
+    # 界面滑块优先，未传时回退 [bgm].volume 配置
+    volume = (
+        float(bgm_volume) if bgm_volume is not None
+        else float(cfg.get("bgm", "volume", 0.25) or 0.25)
+    )
+    voiced = mux_audio(
+        silent, voice_path, workdir / "voiced.mp4", voice_duration,
+        bgm=bgm_file, bgm_volume=max(0.0, min(1.0, volume)),
+    )
 
     burn = bool(cfg.get("video", "burn_subtitle", True))
     if srt and burn:

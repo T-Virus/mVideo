@@ -12,7 +12,7 @@ from typing import Any, Callable
 from loguru import logger
 
 from .config import Config, ffmpeg_exe
-from .utils import probe_duration, run_cmd, slug
+from .utils import probe_duration, run_cmd, slug, stable_id
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
@@ -275,3 +275,34 @@ def cleanup_normalized(dest_dir: Path, keep: list[str]) -> None:
     for p in dest_dir.iterdir():
         if p.is_file() and p.name not in keep_names:
             p.unlink(missing_ok=True)
+
+
+def make_poster(path: Path, cfg: Config, height: int = 420) -> Path | None:
+    """抽一帧成片封面图（按文件指纹缓存），作品库紧凑宫格用。
+
+    取开头 15% 处（上限 1 秒）——避开黑场淡入，又通常是正片第一个画面。
+    失败返回 None，界面降级为占位块，不影响播放/删除。
+    """
+    src = Path(path)
+    try:
+        st_ = src.stat()
+    except OSError:
+        return None
+    out = cfg.path_for("cache", "posters", stable_id(f"{src}|{st_.st_mtime_ns}|{st_.st_size}") + ".jpg")
+    if out.is_file() and out.stat().st_size > 500:
+        return out
+    dur = probe_duration(src)
+    ss = max(0.0, min(1.0, dur * 0.15)) if dur > 0 else 0.0
+    out.parent.mkdir(parents=True, exist_ok=True)
+    run_cmd([
+        ffmpeg_exe(), "-y", "-ss", f"{ss:.2f}", "-i", str(src),
+        "-frames:v", "1", "-vf", f"scale=-2:{height}", "-q:v", "4", str(out),
+    ], timeout=60, check=False)
+    if out.is_file() and out.stat().st_size > 500:
+        return out
+    try:
+        out.unlink(missing_ok=True)
+    except OSError:
+        pass  # 目标可能是目录等异常路径：留着不动，只报告抽帧失败
+    logger.warning(f"封面抽帧失败：{src.name}")
+    return None

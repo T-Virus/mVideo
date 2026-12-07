@@ -138,3 +138,8 @@ prompt_expanded = false
 # 短视频比配音短时：freeze = 定格末帧（默认，画面不循环重播）
 #                  loop   = 循环播放（高级选项）
 short_video = "freeze"
+
+[bgm]
+# 背景音乐混音音量默认值（0-1）：配音为主，BGM 压低不抢人声。
+# 创作页「背景音乐音量」滑块会覆盖此默认值；开关关闭时完全不混 BGM。
+volume = 0.25

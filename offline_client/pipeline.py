@@ -37,6 +37,25 @@ from .utils import (
 
 Progress = Callable[[int, int, str], None]
 
+# 输出尺寸预设：创作页选择后任务级覆盖 [video].width/height，不动全局配置。
+# 尺寸进 render_signature（width/height 本就在签名里）→ 换尺寸自动重新合成。
+VIDEO_SIZES = {"9:16": (1080, 1920), "1:1": (1080, 1080), "16:9": (1920, 1080)}
+
+
+def apply_video_size(cfg: Config, video_size: str) -> Config:
+    """返回按预设覆盖宽高后的新 Config；未知/空值原样返回，绝不改全局配置。"""
+    key = str(video_size or "").strip()
+    if key not in VIDEO_SIZES:
+        return cfg
+    import copy
+
+    run_cfg = copy.deepcopy(cfg)
+    w, h = VIDEO_SIZES[key]
+    run_cfg.data.setdefault("video", {})
+    run_cfg.data["video"]["width"] = w
+    run_cfg.data["video"]["height"] = h
+    return run_cfg
+
 # 任意句末标点：配音稿已有语气边界时不再补句号，避免「，。」式的二次收尾
 _TRAILING_PUNCT = frozenset(
     "。！？；…，、：,.!?;:…～~）)】」』》〉>\"'“”‘’·—-"
@@ -970,17 +989,31 @@ class Pipeline:
     def step_compose(
         self, assets: list[dict], script: dict, voice, srt: Path, topic: str,
         progress: Progress | None = None, suffix: str = "",
-        mode: str = "text",
+        mode: str = "text", bgm: str = "", bgm_volume: float | None = None,
     ) -> Path:
         out = self.cfg.path_for("output", f"{self._slug(topic)}{suffix}.mp4")
         meta = out.parent / f".{out.stem}.render.json"
         # 素材顺序与画面适配模式进签名：调顺序只重合成成片，配音不动
         order_sig = stable_id("|".join(str(a.get("path") or "") for a in assets))
         align_mode = f"{compose.short_video_mode(self.cfg)}:{mode}"
+        # BGM 文件指纹进签名：换一首歌、调音量都必须重新混音，不能复用旧成片
+        bgm_path = Path(bgm) if bgm and Path(bgm).is_file() else None
+        bgm_sig = ""
+        volume = None
+        if bgm_path is not None:
+            st_ = bgm_path.stat()
+            volume = float(
+                bgm_volume if bgm_volume is not None
+                else self.cfg.get("bgm", "volume", 0.25) or 0.25
+            )
+            volume = max(0.0, min(1.0, volume))
+            bgm_sig = stable_id(f"{bgm_path}|{st_.st_mtime_ns}|{st_.st_size}|{volume}")
         wanted_sig = compose.render_signature(
-            self.cfg, order_sig=order_sig, align_mode=align_mode,
+            self.cfg, order_sig=order_sig, align_mode=align_mode, bgm_sig=bgm_sig,
         )
         deps = [voice.audio_path, Path(srt), Path(srt).parent / "assets.json"]
+        if bgm_path is not None:
+            deps.append(bgm_path)
         if out.is_file() and out.stat().st_size > 10_000:
             newest = max((d.stat().st_mtime for d in deps if d.exists()), default=0.0)
             render_meta = read_json(meta, default={}, label="成片渲染元信息")
@@ -1006,7 +1039,10 @@ class Pipeline:
             for i in range(len(assets)):
                 d = str(shots[i].get("description") or "") if i < len(shots) else ""
                 weights.append(max(1.0, len(d) / 12.0))
-        final = compose.compose(assets, weights, voice.audio_path, voice.duration, srt, out, self.cfg)
+        final = compose.compose(
+            assets, weights, voice.audio_path, voice.duration, srt, out, self.cfg,
+            bgm=bgm_path, bgm_volume=volume,
+        )
         write_json_atomic(meta, {
             "signature": wanted_sig,
             "video": final.name,
@@ -1014,6 +1050,9 @@ class Pipeline:
             "audio_seconds": round(float(voice.duration), 3),
             "order_signature": order_sig,
             "align_mode": align_mode,
+            "bgm": str(bgm_path or ""),
+            "bgm_signature": bgm_sig,
+            "bgm_volume": volume,
             "deps": [str(d) for d in deps],
         })
         return final
@@ -1028,6 +1067,7 @@ class Pipeline:
         script_data: dict[str, Any] | None = None, script_reply: str = "",
         en_data: dict[str, Any] | None = None, en_reply: str = "",
         mode: str = "text", video_targets: list[float] | None = None,
+        bgm: str = "", bgm_volume: float | None = None, video_size: str = "",
     ) -> Result:
         """同一主题加文件锁，防止两个客户端实例并发覆盖产物。
 
@@ -1049,7 +1089,8 @@ class Pipeline:
                     bilingual=bilingual, speaker_en=speaker_en,
                     controller=controller, script_data=script_data,
                     script_reply=script_reply, en_data=en_data, en_reply=en_reply,
-                    mode=mode, video_targets=video_targets,
+                    mode=mode, video_targets=video_targets, bgm=bgm,
+                    bgm_volume=bgm_volume, video_size=video_size,
                 )
 
     def _run_unlocked(
@@ -1061,8 +1102,11 @@ class Pipeline:
         script_data: dict[str, Any] | None = None, script_reply: str = "",
         en_data: dict[str, Any] | None = None, en_reply: str = "",
         mode: str = "text", video_targets: list[float] | None = None,
+        bgm: str = "", bgm_volume: float | None = None, video_size: str = "",
     ) -> Result:
         plan = resolve_content_type(self.cfg, override=content_type)
+        # 尺寸预设只作用于本次任务实例（Pipeline 每个后台任务单独 new，不污染全局 cfg）
+        self.cfg = apply_video_size(self.cfg, video_size)
         if bilingual is None:
             bilingual = bool(self.cfg.get("pipeline", "with_english", True))
         total = 9 if bilingual else 5
@@ -1109,7 +1153,10 @@ class Pipeline:
         ck(4, "生成字幕")
         srt = self.step_subtitle(voice, job, progress)
         ck(5, "合成中文视频")
-        video = self.step_compose(assets, script, voice, srt, topic, progress, mode=mode)
+        video = self.step_compose(
+            assets, script, voice, srt, topic, progress, mode=mode,
+            bgm=bgm, bgm_volume=bgm_volume,
+        )
         video_duration = round(probe_duration(video), 2)
         caption_chars = sum(len(str(s.text or "")) for s in voice.segments)
         alignment = {
@@ -1117,6 +1164,10 @@ class Pipeline:
             "mode": str(mode or "text"),
             "video_targets": [round(float(v), 2) for v in (video_targets or []) if v],
             "speaker": str(speaker or self.cfg.get("cosyvoice", "speaker", "中文女") or "中文女"),
+            "video_size": (
+                f"{int(self.cfg.get('video', 'width', 1080) or 1080)}"
+                f"x{int(self.cfg.get('video', 'height', 1920) or 1920)}"
+            ),
             "topic_relevance": round(self._topic_relevance(topic, script), 2),
             "target_seconds": plan["duration"],
             "range": f"{plan['min']}-{plan['max']}s",
@@ -1175,7 +1226,7 @@ class Pipeline:
                 ck(9, "合成英文视频")
                 video_en = self.step_compose(
                     assets, en_script, voice_en, srt_en, topic, progress,
-                    suffix="_en", mode=mode,
+                    suffix="_en", mode=mode, bgm=bgm, bgm_volume=bgm_volume,
                 )
                 video_en_path, srt_en_path = str(video_en), str(srt_en)
                 duration_en = round(probe_duration(video_en), 2)

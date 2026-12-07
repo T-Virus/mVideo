@@ -24,7 +24,7 @@ from offline_client.assistant import (  # noqa: E402
     friendly_error, localize_prompt, looks_like_en_script,
     looks_like_zh_script, script_prompt,
 )
-from offline_client.media import copy_uploads, probe_video_seconds  # noqa: E402
+from offline_client.media import copy_uploads, make_poster, probe_video_seconds  # noqa: E402
 from offline_client.pipeline import Pipeline  # noqa: E402
 from offline_client.task import ACTIVE_STATES, TaskController, TaskState  # noqa: E402
 from offline_client.utils import (  # noqa: E402
@@ -87,6 +87,7 @@ def _pipeline_job(
     speaker: str, bilingual: bool, speaker_en: str,
     script_data: dict | None = None, en_data: dict | None = None,
     mode: str = "text", video_targets: list[float] | None = None,
+    bgm: str = "", bgm_volume: float | None = None, video_size: str = "",
 ):
     """后台任务体：准备语音引擎并跑完整流水线。"""
     if not mock:
@@ -100,7 +101,8 @@ def _pipeline_job(
         context=context, content_type=ctype, asset_keywords=keywords,
         speaker=speaker, bilingual=bilingual, speaker_en=speaker_en,
         controller=controller, script_data=script_data, en_data=en_data,
-        mode=mode, video_targets=video_targets,
+        mode=mode, video_targets=video_targets, bgm=bgm, bgm_volume=bgm_volume,
+        video_size=video_size,
     )
 
 
@@ -145,9 +147,9 @@ def _render_active_task(ctrl: TaskController, key_prefix: str) -> None:
     )
     st.progress(s.progress, text=f"完成 {int(s.progress * 100)}%")
     c1, c2 = st.columns(2)
-    if c1.button("⏸ 先停一停", key=f"{key_prefix}_stop", use_container_width=True):
+    if c1.button("⏸ 先停一停", key=f"{key_prefix}_stop", width="stretch"):
         ctrl.stop()
-    if c2.button("⏹ 取消任务", key=f"{key_prefix}_cancel", use_container_width=True):
+    if c2.button("⏹ 取消任务", key=f"{key_prefix}_cancel", width="stretch"):
         ctrl.cancel()
     # 状态真正流转时，整页重跑一次以切换到结果 / 暂停 / 取消 / 失败面板。
     # st.rerun() 默认 scope="app"，在片段内调用是合法且必要的。
@@ -171,19 +173,19 @@ def _render_task_panel(
             f"（完成 {s.step}/{s.total_steps} 步）"
         )
         c1, c2 = st.columns(2)
-        if c1.button("▶️ 继续做完", key=f"{key_prefix}_resume", type="primary", use_container_width=True):
+        if c1.button("▶️ 继续做完", key=f"{key_prefix}_resume", type="primary", width="stretch"):
             ctrl.resume()
             st.rerun()
-        if c2.button("🗑 放弃", key=f"{key_prefix}_discard", use_container_width=True):
+        if c2.button("🗑 放弃", key=f"{key_prefix}_discard", width="stretch"):
             ctrl.reset()
             st.rerun()
     elif s.state == TaskState.FAILED:
         st.error(f"这一步出了点问题（第 {s.failed_step}/{s.total_steps} 步）：{s.error}")
         c1, c2 = st.columns(2)
-        if c1.button("🔄 再试一次", key=f"{key_prefix}_retry", type="primary", use_container_width=True):
+        if c1.button("🔄 再试一次", key=f"{key_prefix}_retry", type="primary", width="stretch"):
             ctrl.retry()
             st.rerun()
-        if c2.button("🗑 放弃", key=f"{key_prefix}_discard_failed", use_container_width=True):
+        if c2.button("🗑 放弃", key=f"{key_prefix}_discard_failed", width="stretch"):
             ctrl.reset()
             st.rerun()
 
@@ -297,7 +299,7 @@ def _script_node(
     label = "稿子" if lang == "zh" else "英文稿"
     if st.button(
         ("✏️ " + ("修改" if preview else "写稿")) + f"（{label}）",
-        key=f"node_toggle_{lang}", use_container_width=True,
+        key=f"node_toggle_{lang}", width="stretch",
     ):
         st.session_state[f"node_open_{lang}"] = not bool(st.session_state.get(f"node_open_{lang}"))
         st.rerun()
@@ -338,7 +340,7 @@ def _script_node(
         placeholder="把 AI 回复的全文粘进来，不用删改格式。",
     )
     parse_col, clear_col = st.columns([1, 1])
-    if parse_col.button("✅ 用这段回复", key=f"reply_apply_{lang}", type="primary", use_container_width=True):
+    if parse_col.button("✅ 用这段回复", key=f"reply_apply_{lang}", type="primary", width="stretch"):
         if not str(reply or "").strip():
             st.warning("先把回复粘进来再点。")
         else:
@@ -366,7 +368,7 @@ def _script_node(
                 st.rerun()
             except Exception as exc:
                 st.warning(friendly_error(exc))
-    if clear_col.button("🗑 清掉重写", key=f"reply_clear_{lang}", use_container_width=True):
+    if clear_col.button("🗑 清掉重写", key=f"reply_clear_{lang}", width="stretch"):
         st.session_state.pop(key, None)
         st.session_state.pop(f"reply_box_{lang}", None)
         st.session_state.pop(f"edit_title_{lang}", None)
@@ -425,7 +427,7 @@ def _script_node(
         value=", ".join(str(t) for t in state.get("hashtags", []) if t),
         key=f"edit_tags_{lang}",
     )
-    if st.button("💾 保存这句稿", key=f"edit_save_{lang}", use_container_width=True):
+    if st.button("💾 保存这句稿", key=f"edit_save_{lang}", width="stretch"):
         st.session_state[key] = _storyboard_to_data(title, lines, hashtags)
         st.session_state[f"node_open_{lang}"] = False
         st.rerun()
@@ -529,7 +531,7 @@ def _card_topic(no: int) -> tuple[str, str, str]:
                 placeholder="比如：猫咪为什么喜欢钻纸箱", label_visibility="collapsed",
             )
         with c_idea:
-            with st.popover("💡 找点子", use_container_width=True):
+            with st.popover("💡 找点子", width="stretch"):
                 from offline_client.hot_topics import (
                     CUSTOM_CATEGORY, VIDEO_CATEGORIES, HotTopicService,
                 )
@@ -574,7 +576,7 @@ def _card_topic(no: int) -> tuple[str, str, str]:
                     "把 AI 的回复粘到这里", height=100, key="hot_reply_box",
                 )
                 if st.button(
-                    "✅ 用这些点子", key="hot_ingest", use_container_width=True,
+                    "✅ 用这些点子", key="hot_ingest", width="stretch",
                     disabled=not cat,
                 ):
                     try:
@@ -705,6 +707,36 @@ def _card_script(
                 speaker_en = st.selectbox(
                     "英文版配音声音", en_voices, key="gen_speaker_en", label_visibility="collapsed",
                 )
+        # 输出尺寸：任务级覆盖 [video].width/height，换尺寸自动重新合成
+        size_opts = {"竖屏 9:16": "9:16", "方屏 1:1": "1:1", "横屏 16:9": "16:9"}
+        cur_w = int(cfg.get("video", "width", 1080) or 1080)
+        cur_h = int(cfg.get("video", "height", 1920) or 1920)
+        ratio = cur_w / max(1, cur_h)
+        default_size = (
+            "方屏 1:1" if 0.9 < ratio < 1.1
+            else "竖屏 9:16" if ratio < 1 else "横屏 16:9"
+        )
+        size_label = st.pills(
+            "输出尺寸", options=list(size_opts), default=default_size,
+            key="gen_video_size",
+            help="竖屏适合抖音/视频号，横屏适合 B 站，方屏适合公众号",
+        ) or default_size
+        # BGM：上传入口 + 烧录开关 + 音量滑块；比成片短自动循环补齐、长自动剪裁
+        st.file_uploader(
+            "背景音乐（可选）", type=["mp3", "wav", "m4a", "aac", "flac", "ogg"],
+            key="gen_bgm_file",
+            help="比成片短会自动循环补齐，比成片长会自动剪裁",
+        )
+        c3, c4 = st.columns([1, 2])
+        with c3:
+            bgm_on = st.toggle("烧录背景音乐", value=True, key="gen_bgm_on")
+        with c4:
+            bgm_pct = st.slider(
+                "背景音乐音量", min_value=0, max_value=100, step=5,
+                value=int(round(float(cfg.get("bgm", "volume", 0.25) or 0.25) * 100)),
+                key="gen_bgm_volume", disabled=not bgm_on,
+                help="人声为主、音乐为辅：0=没有音乐，100=和人声一样响（一般 10-40）",
+            )
         mock, force = False, False
         with st.popover("⚙️ 更多设置（一般不用动）"):
             mock = st.checkbox("先看看效果（不调用服务）", value=False)
@@ -713,6 +745,8 @@ def _card_script(
             "ctype": ctype, "script_data": script_data, "speaker": speaker,
             "bilingual": bilingual, "speaker_en": speaker_en, "en_data": en_data,
             "mock": mock, "force": force, "video_targets": per_shot_eff,
+            "bgm_on": bgm_on, "bgm_volume": bgm_pct / 100.0,
+            "video_size": size_opts.get(str(size_label), ""),
         }
     return out
 
@@ -725,18 +759,31 @@ def _card_generate(no: int, *, topic: str, context: str, keywords: str,
         ready = bool(topic.strip())
         if st.button(
             "✨ 一键生成视频" if ready else "请先填写主题", key="video_generate",
-            type="primary", disabled=not ready, use_container_width=True,
+            type="primary", disabled=not ready, width="stretch",
         ):
             # 前置检查：非 mock、界面没稿、任务目录也没有可复用的旧稿时，
             # 直接给提示，不要先拉起语音引擎（1-3 分钟）再在第 1 步失败。
+            jid = f"{stable_id(topic.strip())}_{slug(topic.strip())}"
             if not script.get("mock") and not script.get("script_data"):
-                jid = f"{stable_id(topic.strip())}_{slug(topic.strip())}"
                 if not cfg.path_for("jobs", jid, "script.json").is_file():
                     st.warning(
                         "还没有稿子：点上面「✏️ 写稿（稿子）」，"
                         "把 AI 的回复粘进来并保存后，再生成。"
                     )
                     return
+            # BGM 落盘到任务目录：开关关了或没上传就不烧录
+            bgm = ""
+            if script.get("bgm_on"):
+                up = st.session_state.get("gen_bgm_file")
+                if up is not None:
+                    ext = Path(str(getattr(up, "name", "") or "")).suffix.lower() or ".mp3"
+                    dest = cfg.path_for("jobs", jid, f"bgm{ext}")
+                    try:
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        dest.write_bytes(up.getbuffer())
+                        bgm = str(dest)
+                    except Exception as exc:
+                        st.warning(f"BGM 保存失败，这次不配乐：{exc}")
             ctrl = _controller()
             started = ctrl.start(
                 _pipeline_job, topic.strip(), mock=bool(script.get("mock")),
@@ -749,6 +796,8 @@ def _card_generate(no: int, *, topic: str, context: str, keywords: str,
                 script_data=script.get("script_data"), en_data=script.get("en_data"),
                 mode="video" if video_first else "text",
                 video_targets=[s for s in (script.get("video_targets") or []) if s] or None,
+                bgm=bgm, bgm_volume=float(script.get("bgm_volume", 0.25)),
+                video_size=str(script.get("video_size") or ""),
             )
             if started:
                 st.rerun()
@@ -824,11 +873,10 @@ def _delete_video(path: Path, cache_dir: Path | None = None) -> None:
 
 
 # 作品库「一行多张」：语言槽位按产品规划固定 5 种；同一语言的不同音色、以及未来新增语言，
-# 都会自动追加成更多卡片并按 LIB_COLUMNS 换行，界面不用再改。
+# 都会自动追加成更多卡片并按方向换行（竖/方 4 列、横 3 列），界面不用再改。
 # 成片命名约定：{标题}[_{语言码}][_{音色}].mp4
 #   主题.mp4 / 主题_en.mp4 / 主题_ja.mp4 / 主题_ko.mp4 / 主题_yue.mp4
 #   主题_en_female.mp4 / 主题_zh_中文男.mp4（同一语言多个音色并列展示）
-LIB_COLUMNS = 5
 LIB_LANGS: tuple[tuple[str, str], ...] = (
     ("zh", "中文版"),
     ("en", "英文版"),
@@ -867,22 +915,64 @@ def _slot_key(code: str, voice: str) -> str:
     return f"{code}_{stable_id(voice)[:6]}" if voice else f"{code}_default"
 
 
+def _orientation(path: Path) -> tuple[str, str, float]:
+    """(css 类名, 尺寸徽标, 时长秒)：按成片真实宽高分类，宫格排版与徽标都用它。"""
+    try:
+        from offline_client import compose as _compose
+
+        w, h, dur = _compose._probe_size(path)
+    except Exception:
+        w = h = 0
+        dur = 0.0
+    if not w or not h:
+        return "portrait", "", 0.0
+    r = w / h
+    if 0.9 < r < 1.1:
+        return "square", "1:1", dur
+    if r < 1:
+        return "portrait", "9:16", dur
+    return "landscape", "16:9", dur
+
+
 def _lib_card(sid: str, slot: str, label: str, item: tuple[Path, str]) -> None:
-    """直接展示视频；语言 / 音色 / 容量与删除按钮在视频下方同一行。"""
+    """封面卡片：统一比例裁切成海报、hover 浮现播放提示；卡片下方是信息 chips
+    与「播放 / 删除」小按钮行（行业作品库的展示样式）。"""
     path, voice = item
     size = path.stat().st_size / 1024 / 1024
-    st.markdown('<div class="lib-player-mark"></div>', unsafe_allow_html=True)
-    st.video(str(path))
-    meta = f'<span class="lib-lang">{label}</span>'
+    key = f"{sid}_{slot}"
+    cls, ratio, dur = _orientation(path)
+    playing = st.session_state.get("lib_play") == key
+    st.markdown(f'<span class="lib-mark {cls}"></span>', unsafe_allow_html=True)
+    if playing:
+        st.markdown('<span class="lib-player-mark"></span>', unsafe_allow_html=True)
+        st.video(str(path))
+    else:
+        poster = make_poster(path, cfg)
+        if poster is not None:
+            st.image(str(poster), width="stretch")
+        else:
+            st.markdown('<div class="lib-no-poster">🎬</div>', unsafe_allow_html=True)
+    chips = f'<span class="lib-lang">{label}</span>'
+    if ratio:
+        chips += f'<span class="lib-chip">{ratio}</span>'
+    if dur > 0:
+        chips += f'<span class="lib-chip">{int(dur // 60)}:{int(dur % 60):02d}</span>'
     if voice:
-        meta += f'<span class="lib-voice-inline">{voice}</span>'
-    meta += f'<span class="lib-size">{size:.1f} MB</span>'
-    meta_col, del_col = st.columns([3, 1])
-    with meta_col:
-        st.markdown(f'<div class="lib-meta">{meta}</div>', unsafe_allow_html=True)
+        chips += f'<span class="lib-chip">{voice}</span>'
+    chips += f'<span class="lib-chip dim">{size:.1f} MB</span>'
+    st.markdown(f'<div class="lib-meta">{chips}</div>', unsafe_allow_html=True)
+    st.markdown('<span class="lib-actions-mark"></span>', unsafe_allow_html=True)
+    play_col, del_col = st.columns([1, 1])
+    with play_col:
+        if st.button("⏸ 收起" if playing else "▶ 播放", key=f"play_{key}",
+                     width="stretch"):
+            st.session_state["lib_play"] = "" if playing else key
+            st.rerun()
     with del_col:
-        if st.button("🗑 删除", key=f"del_{slot}_{sid}", use_container_width=True):
+        if st.button("🗑 删除", key=f"del_{slot}_{sid}", width="stretch"):
             _delete_video(path)
+            if st.session_state.get("lib_play") == key:
+                st.session_state["lib_play"] = ""
             st.rerun()
 
 
@@ -905,7 +995,7 @@ def page_library() -> None:
         st.caption(f"原因：{fix_warning}")
         if st.button(
             "🔁 补做英文版", key="result_fix_en",
-            type="primary", use_container_width=True,
+            type="primary", width="stretch",
         ):
             st.session_state.pop("lib_fix_en", None)
             if _controller().rerun():
@@ -923,7 +1013,7 @@ def page_library() -> None:
             <h3>还没有作品</h3><p>去创作页写一个主题，几十秒就能出片。</p></div>""",
             unsafe_allow_html=True,
         )
-        if st.button("✨ 去创作第一条", key="empty_to_create", type="primary", use_container_width=True):
+        if st.button("✨ 去创作第一条", key="empty_to_create", type="primary", width="stretch"):
             _goto("✨ 创作")
         return
 
@@ -952,14 +1042,14 @@ def page_library() -> None:
             with head_l:
                 if st.button(
                     f"{'▾' if is_open else '▸'}   {title}   ·   {time_text}   ·   {count} 个版本",
-                    key=f"lib_toggle_{sid}", use_container_width=True,
+                    key=f"lib_toggle_{sid}", width="stretch",
                 ):
                     open_map[title] = not is_open
                     st.rerun()
                 st.markdown('<div class="lib-head-mark"></div>', unsafe_allow_html=True)
             with head_r:
                 if st.button("🗑", key=f"del_all_{sid}", help="删除整部作品",
-                             use_container_width=True):
+                             width="stretch"):
                     for versions in slots.values():
                         for p, _ in versions:
                             _delete_video(p)
@@ -980,14 +1070,17 @@ def page_library() -> None:
                 for p, voice in sorted(versions, key=lambda x: x[0].stat().st_mtime):
                     items.append((_slot_key(code, voice), label, (p, voice)))
 
-            # 这一行有几个版本就分几列；超过 LIB_COLUMNS 才换行，末尾不留空列
-            for start in range(0, len(items), LIB_COLUMNS):
-                row_items = items[start:start + LIB_COLUMNS]
+            # 紧凑宫格：竖屏/方屏封面高、分 4 列；全横屏封面扁、分 3 列更协调
+            n_cols = (
+                3 if items and all(_orientation(it[2][0])[0] == "landscape" for it in items)
+                else 4
+            )
+            for start in range(0, len(items), n_cols):
+                row_items = items[start:start + n_cols]
                 row = st.columns(len(row_items))
                 for i, (slot, label, item) in enumerate(row_items):
                     with row[i]:
-                        with st.container(border=True):
-                            _lib_card(sid, slot, label, item)
+                        _lib_card(sid, slot, label, item)
 
 
 # ---------------------------------------------------------------- 体检页
@@ -1034,17 +1127,17 @@ def page_status() -> None:
         )
         if ok:
             st.success(msg)
-            if st.button("⏹ 停止配音引擎", key="svc_stop", use_container_width=True):
+            if st.button("⏹ 停止配音引擎", key="svc_stop", width="stretch"):
                 svc.stop()
                 st.rerun()
         else:
             c1, c2 = st.columns(2)
-            if c1.button("▶️ 立即启动", key="svc_start", type="primary", use_container_width=True):
+            if c1.button("▶️ 立即启动", key="svc_start", type="primary", width="stretch"):
                 with st.spinner("正在启动……"):
                     ok2, msg2 = svc.ensure_started()
                 (st.success if ok2 else st.error)(msg2)
                 st.rerun()
-            if not (svc.runtime_ready and svc.models_ready) and c2.button("🧰 初始化环境（仅一次）", key="svc_setup", use_container_width=True):
+            if not (svc.runtime_ready and svc.models_ready) and c2.button("🧰 初始化环境（仅一次）", key="svc_setup", width="stretch"):
                 box = st.empty()
                 text = ""
                 for line in svc.setup_environment_stream():
@@ -1066,7 +1159,7 @@ def page_status() -> None:
                 ("assets", "素材"), ("cache", "渲染缓存"),
             )
         ))
-        if st.button("🧹 清理可再生成的缓存", key="storage_clean", use_container_width=True):
+        if st.button("🧹 清理可再生成的缓存", key="storage_clean", width="stretch"):
             st.session_state["_storage_cleaned"] = cleanup_storage(cfg)
             st.rerun()
         rep = st.session_state.pop("_storage_cleaned", None)
@@ -1097,7 +1190,7 @@ def page_settings() -> None:
         with st.expander("查看 config.toml", expanded=False):
             st.code(cfg.path.read_text(encoding="utf-8"), language="toml")
         st.caption(f"配置文件：{cfg.path}")
-    if st.button("🩺 去体检", key="settings_to_status", use_container_width=True):
+    if st.button("🩺 去体检", key="settings_to_status", width="stretch"):
         _goto("🩺 体检")
 
 

@@ -199,7 +199,7 @@ class PipelineCacheTests(unittest.TestCase):
 
         calls: list[int] = []
 
-        def fake_compose(assets, weights, voice_path, duration, srt_path, out, cfg):
+        def fake_compose(assets, weights, voice_path, duration, srt_path, out, cfg, bgm=None, bgm_volume=None):
             calls.append(1)
             out.write_bytes(b"x" * 20_000)
             stamp = time.time() + 30
