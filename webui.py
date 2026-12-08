@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import json
+import math
 import re
 import sys
 import time
@@ -12,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
+from streamlit.components.v1 import declare_component
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -24,7 +27,7 @@ from offline_client.assistant import (  # noqa: E402
     friendly_error, localize_prompt, looks_like_en_script,
     looks_like_zh_script, script_prompt,
 )
-from offline_client.media import copy_uploads, make_poster, probe_video_seconds  # noqa: E402
+from offline_client.media import copy_uploads, probe_video_seconds  # noqa: E402
 from offline_client.pipeline import Pipeline  # noqa: E402
 from offline_client.task import ACTIVE_STATES, TaskController, TaskState  # noqa: E402
 from offline_client.utils import (  # noqa: E402
@@ -39,6 +42,11 @@ cfg = Config()
 cfg.ensure_dirs()
 
 MENUS = ["✨ 创作", "🎞️ 作品库", "🩺 体检", "⚙️ 设置"]
+
+# 作品库虚拟列表：组件内只挂可视区的行，数据按批下发，作品再多也不卡
+_LIBRARY_LIST = declare_component(
+    "library_list", path=str(ROOT / "components" / "library_list")
+)
 
 # ---------------------------------------------------------------- 主题样式
 from webui_style import APP_CSS  # noqa: E402
@@ -896,88 +904,402 @@ def _is_lang_code(text: str) -> bool:
     )
 
 
+# 同一作品导出多种尺寸时，文件名常带 _9x16 / _16x9 这样的尺寸后缀；
+# 它只是同一作品的另一份成片，算进标题会把一部作品拆成好几行。
+_SIZE_SUFFIX = re.compile(r"^\d{1,2}x\d{1,2}$", re.I)
+
+
 def _split_lang(stem: str) -> tuple[str, str, str]:
     """把成片名拆成 (作品标题, 语言码, 音色名)。
 
     从右往左识别：最后一段是语言码 → 无音色；倒数第二段是语言码 → 最后一段是音色。
-    中文标题自带下划线、后缀又不是语言码时，整串都算标题，兼容旧产物。
+    标题里的尺寸后缀会被剥掉；中文标题自带下划线、后缀又不是语言码时，整串都算标题。
     """
     parts = stem.split("_")
     if len(parts) >= 2 and _is_lang_code(parts[-1]):
-        return "_".join(parts[:-1]), parts[-1], ""
-    if len(parts) >= 3 and _is_lang_code(parts[-2]):
-        return "_".join(parts[:-2]), parts[-2], parts[-1]
-    return stem, "zh", ""
-
-
-def _slot_key(code: str, voice: str) -> str:
-    """同一语言多个音色时，给每张卡片一个稳定且唯一的标识。"""
-    return f"{code}_{stable_id(voice)[:6]}" if voice else f"{code}_default"
-
-
-def _orientation(path: Path) -> tuple[str, str, float]:
-    """(css 类名, 尺寸徽标, 时长秒)：按成片真实宽高分类，宫格排版与徽标都用它。"""
-    try:
-        from offline_client import compose as _compose
-
-        w, h, dur = _compose._probe_size(path)
-    except Exception:
-        w = h = 0
-        dur = 0.0
-    if not w or not h:
-        return "portrait", "", 0.0
-    r = w / h
-    if 0.9 < r < 1.1:
-        return "square", "1:1", dur
-    if r < 1:
-        return "portrait", "9:16", dur
-    return "landscape", "16:9", dur
-
-
-def _lib_card(sid: str, slot: str, label: str, item: tuple[Path, str]) -> None:
-    """封面卡片：统一比例裁切成海报、hover 浮现播放提示；卡片下方是信息 chips
-    与「播放 / 删除」小按钮行（行业作品库的展示样式）。"""
-    path, voice = item
-    size = path.stat().st_size / 1024 / 1024
-    key = f"{sid}_{slot}"
-    cls, ratio, dur = _orientation(path)
-    playing = st.session_state.get("lib_play") == key
-    st.markdown(f'<span class="lib-mark {cls}"></span>', unsafe_allow_html=True)
-    if playing:
-        st.markdown('<span class="lib-player-mark"></span>', unsafe_allow_html=True)
-        st.video(str(path))
+        title, code, voice = "_".join(parts[:-1]), parts[-1], ""
+    elif len(parts) >= 3 and _is_lang_code(parts[-2]):
+        title, code, voice = "_".join(parts[:-2]), parts[-2], parts[-1]
     else:
-        poster = make_poster(path, cfg)
-        if poster is not None:
-            st.image(str(poster), width="stretch")
-        else:
-            st.markdown('<div class="lib-no-poster">🎬</div>', unsafe_allow_html=True)
-    chips = f'<span class="lib-lang">{label}</span>'
-    if ratio:
-        chips += f'<span class="lib-chip">{ratio}</span>'
-    if dur > 0:
-        chips += f'<span class="lib-chip">{int(dur // 60)}:{int(dur % 60):02d}</span>'
-    if voice:
-        chips += f'<span class="lib-chip">{voice}</span>'
-    chips += f'<span class="lib-chip dim">{size:.1f} MB</span>'
-    st.markdown(f'<div class="lib-meta">{chips}</div>', unsafe_allow_html=True)
-    st.markdown('<span class="lib-actions-mark"></span>', unsafe_allow_html=True)
-    play_col, del_col = st.columns([1, 1])
-    with play_col:
-        if st.button("⏸ 收起" if playing else "▶ 播放", key=f"play_{key}",
-                     width="stretch"):
-            st.session_state["lib_play"] = "" if playing else key
-            st.rerun()
-    with del_col:
-        if st.button("🗑 删除", key=f"del_{slot}_{sid}", width="stretch"):
+        title, code, voice = "_".join(parts), "zh", ""
+    bits = title.split("_")
+    while len(bits) > 1 and _SIZE_SUFFIX.match(bits[-1]):
+        bits.pop()
+    return "_".join(bits), code, voice
+
+
+# 成片尺寸档：列表按真实宽高回显对应的尺寸按钮，弹窗再按同一比例调整播放器。
+LIB_RATIOS: tuple[str, ...] = ("9:16", "16:9", "3:4", "4:3", "1:1")
+_RATIO_VALUE = {"9:16": 9 / 16, "16:9": 16 / 9, "3:4": 3 / 4, "4:3": 4 / 3, "1:1": 1.0}
+LIB_PAGE = 60        # 虚拟列表每批下发的作品数：滚到底部自动加载下一批
+LIB_ROW_H = 52       # 行高必须与组件里的 ROW_H 一致，虚拟滚动靠它算窗口
+
+
+def _mp4_boxes(f, start: int, end: int):
+    """遍历 MP4 box（只读 box 头，不读 mdat 内容），用于毫秒级拿宽高。"""
+    pos = start
+    while pos + 8 <= end:
+        f.seek(pos)
+        head = f.read(8)
+        if len(head) < 8:
+            return
+        size = int.from_bytes(head[:4], "big")
+        kind = head[4:8]
+        header = 8
+        if size == 1:                      # 64 位扩展长度
+            ext = f.read(8)
+            if len(ext) < 8:
+                return
+            size = int.from_bytes(ext, "big")
+            header = 16
+        elif size == 0:                    # 一直延伸到最后
+            size = end - pos
+        if size < header:
+            return
+        yield kind, pos + header, min(pos + size, end)
+        pos += size
+
+
+def _fast_video_meta(path: Path) -> tuple[int, int, float]:
+    """直接读 moov/tkhd/mvhd 拿宽高与时长；读不到交给 ffmpeg 兜底。
+
+    作品库一次要判断几十上百个成片的尺寸，逐个调 ffmpeg -i 会让列表首屏变慢，
+    这里只读文件头几 KB，通常 1ms 以内。
+    """
+    try:
+        total = path.stat().st_size
+        with open(path, "rb") as f:
+            for kind, body, end in _mp4_boxes(f, 0, total):
+                if kind != b"moov":
+                    continue
+                w = h = 0
+                dur = 0.0
+                for sub, sbody, send in _mp4_boxes(f, body, end):
+                    if sub == b"mvhd":
+                        f.seek(sbody)
+                        buf = f.read(min(32, send - sbody))
+                        if not buf:
+                            continue
+                        if buf[0] == 1 and len(buf) >= 32:
+                            scale = int.from_bytes(buf[20:24], "big")
+                            ticks = int.from_bytes(buf[24:32], "big")
+                        elif len(buf) >= 20:
+                            scale = int.from_bytes(buf[12:16], "big")
+                            ticks = int.from_bytes(buf[16:20], "big")
+                        else:
+                            scale = ticks = 0
+                        dur = ticks / scale if scale else 0.0
+                    elif sub == b"trak":
+                        for leaf, lbody, lend in _mp4_boxes(f, sbody, send):
+                            if leaf != b"tkhd":
+                                continue
+                            f.seek(lbody)
+                            buf = f.read(min(120, lend - lbody))
+                            if not buf:
+                                continue
+                            # width/height 在 box 内偏移 84/88（v0）、96/100（v1），
+                            # 这里读的是 body（去掉 8 字节头），所以各减 8
+                            off = 88 if buf[0] == 1 else 76
+                            if len(buf) >= off + 8:
+                                w = int.from_bytes(buf[off:off + 4], "big") >> 16
+                                h = int.from_bytes(buf[off + 4:off + 8], "big") >> 16
+                            if w and h:
+                                break
+                if w and h:
+                    return w, h, dur
+    except (OSError, ValueError):
+        pass
+    return 0, 0, 0.0
+
+
+def _video_ratio(path: Path) -> tuple[str, float, int, int]:
+    """(尺寸档, 时长秒, 宽, 高)：按成片真实宽高归到最近的尺寸档。"""
+    w, h, dur = _fast_video_meta(path)
+    if not (w and h):
+        try:
+            from offline_client import compose as _compose
+
+            w, h, dur = _compose._probe_size(path)
+        except Exception:
+            w = h = 0
+            dur = 0.0
+    if not w or not h:
+        return "16:9", dur, 0, 0
+    r = w / h
+    label = min(LIB_RATIOS, key=lambda k: abs(math.log(r / _RATIO_VALUE[k])))
+    return label, dur, w, h
+
+
+def _fmt_duration(seconds: float) -> str:
+    seconds = max(0, int(round(seconds or 0)))
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def _ratio_direction(value: float) -> int:
+    """-1 竖 / 0 方 / 1 横，用于「没有该尺寸时挑最接近的一份」。"""
+    if abs(value - 1) < 0.05:
+        return 0
+    return -1 if value < 1 else 1
+
+
+def _build_library_row(title: str, slots: dict[str, list[tuple[Path, str]]]) -> dict:
+    """一部作品一行：按成片真实尺寸归类；同语言同音色同尺寸只留最新一份。"""
+    versions: dict[tuple[str, str], dict] = {}
+    paths: list[Path] = []
+    newest = 0.0
+    total = 0
+    longest = 0.0
+    for code, items in slots.items():
+        for path, voice in items:
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            ratio, dur, w, h = _video_ratio(path)
+            paths.append(path)
+            newest = max(newest, stat.st_mtime)
+            total += stat.st_size
+            longest = max(longest, dur)
+            bucket = versions.setdefault(
+                (code, voice), {"code": code, "voice": voice, "files": {}}
+            )
+            old = bucket["files"].get(ratio)
+            if old is None or old["mtime"] <= stat.st_mtime:
+                bucket["files"][ratio] = {
+                    "path": path, "ratio": ratio, "w": w, "h": h,
+                    "seconds": dur, "mb": stat.st_size / 1048576,
+                    "mtime": stat.st_mtime,
+                }
+
+    order = {code: i for i, (code, _) in enumerate(LIB_LANGS)}
+    ordered_versions = sorted(
+        versions.values(),
+        key=lambda v: (order.get(v["code"], len(order)), v["code"], v["voice"]),
+    )
+    for v in ordered_versions:
+        base = LIB_LABELS.get(v["code"], f"{v['code'].upper()} 版")
+        v["label"] = f"{base} · {v['voice']}" if v["voice"] else base
+        v["key"] = f"{v['code']}|{v['voice']}"
+    ratios = [r for r in LIB_RATIOS if any(r in v["files"] for v in ordered_versions)]
+    return {
+        "id": stable_id(title),
+        "title": title,
+        "duration": _fmt_duration(longest),
+        "size": f"{total / 1048576:.1f} MB",
+        "date": datetime.fromtimestamp(newest).strftime("%m-%d %H:%M"),
+        "ratios": ratios,
+        "versions": ordered_versions,
+        "paths": paths,
+        "mtime": newest,
+    }
+
+
+def _public_rows(rows: list[dict]) -> list[dict]:
+    """只把列表要显示的轻量字段发给前端组件，播放路径和版本明细留在 Python 侧。"""
+    fields = ("id", "title", "duration", "size", "date", "ratios")
+    return [{k: r[k] for k in fields} for r in rows]
+
+
+def _group_videos(videos: list[Path]) -> list[tuple[str, dict]]:
+    """按作品标题聚合成片，最新的作品排前面。"""
+    pairs: dict[str, dict[str, list[tuple[Path, str]]]] = {}
+    for p in videos:
+        title, code, voice = _split_lang(p.stem)
+        pairs.setdefault(title, {}).setdefault(code, []).append((p, voice))
+    return sorted(
+        pairs.items(),
+        key=lambda kv: max(p.stat().st_mtime for vs in kv[1].values() for p, _ in vs),
+        reverse=True,
+    )
+
+
+def _pick_version_file(version: dict, ratio: str) -> tuple[dict, bool]:
+    """该版本下找对应尺寸的成片；没有就挑同方向、比例最接近的一份。"""
+    files = version.get("files") or {}
+    if ratio in files:
+        return files[ratio], True
+    if not files:
+        return {}, False
+    target = _RATIO_VALUE.get(ratio, 16 / 9)
+
+    def closeness(key: str) -> tuple[int, float]:
+        value = _RATIO_VALUE.get(key, 1.0)
+        return (
+            0 if _ratio_direction(value) == _ratio_direction(target) else 1,
+            abs(math.log(value / target)),
+        )
+
+    best = min(files, key=closeness)
+    return files[best], False
+
+
+@st.dialog(
+    "作品预览", width="large",
+    on_dismiss=lambda: st.session_state.pop("lib_dialog", None),
+)
+def _preview_dialog() -> None:
+    """按列表点进来的尺寸回显播放器；上方可切换版本（中文版 / 英文版 / …）。"""
+    ctx = st.session_state.get("lib_dialog") or {}
+    row = (st.session_state.get("lib_index") or {}).get(str(ctx.get("id") or ""))
+    if not row:
+        st.write("这个作品已经不在了。")
+        return
+    versions = row.get("versions") or []
+    if not versions:
+        st.write("这个作品没有可播放的成片。")
+        return
+    labels = [v["label"] for v in versions]
+    pick_key = f"lib_dlg_ver_{row['id']}"
+    remembered = st.session_state.get(pick_key)
+    default = remembered if remembered in labels else labels[0]
+    choice = st.pills(
+        "版本", labels, default=default, key=pick_key,
+        label_visibility="collapsed",
+    ) or labels[0]
+    version = next((v for v in versions if v["label"] == choice), versions[0])
+
+    ratio = str(ctx.get("ratio") or "")
+    if ratio not in (row.get("ratios") or []):
+        ratio = (row.get("ratios") or ["16:9"])[0]
+    info, exact = _pick_version_file(version, ratio)
+    # 弹窗按「实际要播的这份成片」的尺寸适配：切到没有该尺寸的版本时，
+    # 回退到最接近的一份，弹窗和播放器也跟着变成那份的真实比例。
+    view = str((info or {}).get("ratio") or ratio)
+    # 预览要大：播放器按「视口高度 − 弹窗头部/切换行/说明等固定占位」等比放大，
+    # 面板宽度再按播放器实际占位反推并压掉内边距——播放器基本贴满弹窗，
+    # 既没有小窗配小播放器的大片留白，也不会超出视口被裁切。
+    rv = _RATIO_VALUE.get(view, 16 / 9)
+    # 标题已隐藏，顶部只剩「版本行 + 说明」，播放器可基本吃满视口
+    video_h = "calc(94vh - 90px)"
+    # 余量只留内容区左右 padding（12×2），面板与播放器基本无缝
+    panel_w = f"min(96vw,calc((94vh - 90px) * {rv:.4f} + 24px))"
+    # 播放器跟着视频尺寸走：竖屏收窄居中、横屏铺满，弹窗宽度也按比例调。
+    # 整段 HTML 必须顶格写，markdown 会把缩进 4 空格的行当代码块原样吐出来。
+    st.markdown(
+        "<style>"
+        # 注意：stDialog 本身就是全屏 fixed 定位容器（flex 居中靠它撑满视口），
+        # 宽度只能压给它的直接子层（面板），绝不能连 stDialog 一起限宽——
+        # 否则整个容器缩到弹窗宽并贴住屏幕左上，居中失效、播放器被视口裁切。
+        # Streamlit 面板自带 min-width:320 和外挂 margin:16，不解除的话竖屏
+        # 面板顶不回公式宽度，播放器两侧各留 ~60px 死白。
+        '[data-testid="stDialog"]:has(.lib-preview-shell) > div{'
+        f"max-width:{panel_w} !important;"
+        "min-width:0 !important;margin:0 auto !important;"
+        "}"
+        # 严格参考示意图：不要「作品预览」标题。标题是 section 直接子元素 h2
+        # （关闭钮是兄弟 button，不受影响），整块隐藏。
+        '[data-testid="stDialog"]:has(.lib-preview-shell) > div > section > h2{'
+        "display:none !important;"
+        "}"
+        # 隐藏标题后，关闭钮仍沿用「有标题」时的定位，会与版本行错位、
+        # 压到面板圆角上。这里统一钉到面板右上角，并使其垂直中心
+        # 与版本行（内容区上内边距 10 + 标签高 30 → 中心 25）对齐。
+        '[data-testid="stDialog"]:has(.lib-preview-shell) > div > section > button{'
+        "position:absolute !important;top:26px !important;right:10px !important;"
+        "z-index:3 !important;margin:0 !important;"
+        "}"
+        '[data-testid="stDialog"]:has(.lib-preview-shell) > div > section > div{'
+        "padding:10px 10px 8px !important;"
+        "}"
+        # 版本行与播放器紧凑：去掉标签行默认上下边距
+        '[data-testid="stDialog"]:has(.lib-preview-shell) [data-testid="stButtonGroup"]{'
+        "margin:0 !important;"
+        "}"
+        # 内容块之间不再留默认大间距，版本行紧贴播放器
+        '[data-testid="stDialog"]:has(.lib-preview-shell) [data-testid="stVerticalBlock"]{'
+        "gap:.35rem !important; margin-top: 5px;"
+        "}"
+        '[data-testid="stDialog"]:has(.lib-preview-shell) video{'
+        "display:block;margin:0 auto !important;"
+        f"max-width:100% !important;max-height:{video_h} !important;"
+        "width:auto !important;height:auto !important;"
+        "object-fit:contain !important;border-radius:14px;"
+        "background:#EFF3E2;box-shadow:0 6px 18px rgba(80,105,50,.14);"
+        "}"
+        ".lib-preview-shell{display:none;}"
+        "</style>"
+        f'<div class="lib-preview-shell" data-ratio="{view}"></div>',
+        unsafe_allow_html=True,
+    )
+    if not info:
+        st.warning("这个版本还没有成片。")
+        return
+    st.video(str(info["path"]))
+    detail = (
+        f'{view} · {info["w"]}×{info["h"]} · '
+        f'{_fmt_duration(info["seconds"])} · {info["mb"]:.1f} MB'
+    )
+    if exact:
+        st.caption(detail)
+    else:
+        st.caption(f"这个版本没有 {ratio} 的成片，先按实际尺寸显示：{detail}")
+
+
+@st.dialog(
+    "删除作品",
+    on_dismiss=lambda: st.session_state.pop("lib_delete", None),
+)
+def _delete_dialog() -> None:
+    import html as _html
+
+    ctx = st.session_state.get("lib_delete") or {}
+    row = (st.session_state.get("lib_index") or {}).get(str(ctx.get("id") or ""))
+    if not row:
+        st.write("这部作品已经不在了。")
+        return
+    count = len(row.get("paths") or [])
+    st.markdown(
+        f"确定删除 <b>{_html.escape(str(row['title']))}</b> 吗？"
+        f"连同它的 {count} 个版本一起删掉，无法恢复。",
+        unsafe_allow_html=True,
+    )
+    c1, c2 = st.columns(2)
+    if c1.button("再想想", key="lib_del_cancel", width="stretch"):
+        st.session_state.pop("lib_delete", None)
+        st.rerun()
+    if c2.button("确认删除", key="lib_del_ok", type="primary", width="stretch"):
+        for path in row.get("paths") or []:
             _delete_video(path)
-            if st.session_state.get("lib_play") == key:
-                st.session_state["lib_play"] = ""
+        st.session_state.pop("lib_delete", None)
+        st.session_state["lib_notice"] = f"已删除《{row['title']}》"
+        st.rerun()
+
+
+def _handle_library_event(evt, limit: int, total: int) -> None:
+    """处理虚拟列表回传的事件：滚动加载下一批 / 打开预览 / 删除。
+
+    组件每次点击都带新的 nonce，同一次点击在后续 rerun 里不会重复执行。
+    """
+    if not isinstance(evt, dict):
+        return
+    kind = str(evt.get("kind") or "")
+    nonce = str(evt.get("nonce") or "")
+    if kind not in {"open", "delete", "more"} or not nonce:
+        return
+    if nonce == st.session_state.get("lib_last_evt"):
+        return
+    st.session_state["lib_last_evt"] = nonce
+    if kind == "more":
+        if limit < total:
+            st.session_state["lib_limit"] = min(total, limit + LIB_PAGE)
             st.rerun()
+        return
+    row = (st.session_state.get("lib_index") or {}).get(str(evt.get("id") or ""))
+    if not row:
+        return
+    if kind == "delete":
+        st.session_state.pop("lib_dialog", None)
+        st.session_state["lib_delete"] = {"id": row["id"]}
+        return
+    ratio = str(evt.get("ratio") or "")
+    if ratio not in (row.get("ratios") or []):
+        ratio = (row.get("ratios") or ["16:9"])[0]
+    st.session_state.pop("lib_delete", None)
+    st.session_state["lib_dialog"] = {"id": row["id"], "ratio": ratio}
 
 
 def page_library() -> None:
-    _hero("我的作品", "所有做好的视频都在这里，点开就能看。")
+    _hero("我的作品", "所有做好的视频都在这里，点尺寸就能看。")
     # 没写英文稿导致的「只做中文版」：一句轻提示，不给补做按钮（补做无用）
     en_notice = st.session_state.pop("lib_en_notice", "")
     if en_notice:
@@ -1017,70 +1339,39 @@ def page_library() -> None:
             _goto("✨ 创作")
         return
 
-    # title -> 语言码 -> [(成片, 音色)]；同一语言可挂多个音色版本
-    pairs: dict[str, dict[str, list[tuple[Path, str]]]] = {}
-    for p in videos:
-        title, code, voice = _split_lang(p.stem)
-        pairs.setdefault(title, {}).setdefault(code, []).append((p, voice))
-    ordered = sorted(pairs.items(), key=lambda kv: max(
-        p.stat().st_mtime for versions in kv[1].values() for p, _ in versions
-    ), reverse=True)
+    ordered = _group_videos(videos)
+    limit = int(st.session_state.get("lib_limit") or LIB_PAGE)
+    limit = max(LIB_PAGE, min(limit, len(ordered)))
+    # 只构建已加载批次的明细：每个文件都要读尺寸，分批才能保证数据量大时首屏不卡
+    rows = [_build_library_row(title, slots) for title, slots in ordered[:limit]]
+    st.session_state["lib_index"] = {r["id"]: r for r in rows}
 
-    st.caption(f"共 {len(ordered)} 部作品 · 点标题展开/收起")
-    if "lib_open" not in st.session_state:
-        st.session_state["lib_open"] = {}
-    open_map: dict[str, bool] = st.session_state["lib_open"]
+    notice = st.session_state.pop("lib_notice", "")
+    if notice:
+        st.toast(notice)
 
-    for title, slots in ordered:
-        sid = stable_id(title)
-        newest = max(p.stat().st_mtime for versions in slots.values() for p, _ in versions)
-        time_text = datetime.fromtimestamp(newest).strftime("%m-%d %H:%M")
-        count = sum(len(v) for v in slots.values())
-        with st.container(border=True):
-            head_l, head_r = st.columns([9, 1])
-            is_open = bool(open_map.get(title, True))
-            with head_l:
-                if st.button(
-                    f"{'▾' if is_open else '▸'}   {title}   ·   {time_text}   ·   {count} 个版本",
-                    key=f"lib_toggle_{sid}", width="stretch",
-                ):
-                    open_map[title] = not is_open
-                    st.rerun()
-                st.markdown('<div class="lib-head-mark"></div>', unsafe_allow_html=True)
-            with head_r:
-                if st.button("🗑", key=f"del_all_{sid}", help="删除整部作品",
-                             width="stretch"):
-                    for versions in slots.values():
-                        for p, _ in versions:
-                            _delete_video(p)
-                    st.rerun()
+    hint = f"共 {len(ordered)} 部作品 · 点尺寸按钮预览，弹窗里可切换版本"
+    if len(rows) < len(ordered):
+        hint += f" · 已加载 {len(rows)} 部，继续下滑自动加载"
+    st.caption(hint)
 
-            if not is_open:
-                continue
+    # 虚拟列表：组件内部只挂可视区的行，滚到接近底部再回传 more 取下一批
+    evt = _LIBRARY_LIST(
+        rows_json=json.dumps(_public_rows(rows), ensure_ascii=False),
+        total=len(ordered),
+        row_height=LIB_ROW_H,
+        height=min(560, 40 + LIB_ROW_H * max(1, min(len(rows), 8))),
+        epoch=str(time.time_ns()),
+        key="lib_virtual_list",
+        default=None,
+    )
+    _handle_library_event(evt, limit, len(ordered))
 
-            # 只展示实际存在的版本：有几个显示几个，缺的既不占位也不挤压
-            items: list[tuple[str, str, tuple[Path, str]]] = []
-            for code, label in LIB_LANGS:
-                for p, voice in sorted(slots.get(code, []), key=lambda x: x[0].stat().st_mtime):
-                    items.append((_slot_key(code, voice), label, (p, voice)))
-            for code, versions in slots.items():
-                if code in LIB_CODES:
-                    continue
-                label = LIB_LABELS.get(code, f"{code.upper()} 版")
-                for p, voice in sorted(versions, key=lambda x: x[0].stat().st_mtime):
-                    items.append((_slot_key(code, voice), label, (p, voice)))
-
-            # 紧凑宫格：竖屏/方屏封面高、分 4 列；全横屏封面扁、分 3 列更协调
-            n_cols = (
-                3 if items and all(_orientation(it[2][0])[0] == "landscape" for it in items)
-                else 4
-            )
-            for start in range(0, len(items), n_cols):
-                row_items = items[start:start + n_cols]
-                row = st.columns(len(row_items))
-                for i, (slot, label, item) in enumerate(row_items):
-                    with row[i]:
-                        _lib_card(sid, slot, label, item)
+    # 弹窗只在事件触发的这次运行里打开；弹窗内切版本走 fragment，不会重跑整页
+    if st.session_state.get("lib_dialog"):
+        _preview_dialog()
+    elif st.session_state.get("lib_delete"):
+        _delete_dialog()
 
 
 # ---------------------------------------------------------------- 体检页

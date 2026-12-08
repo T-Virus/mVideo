@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>作品库虚拟列表</title>
+<style>
+  :root {
+    --ink: #354427; --muted: #7E8B6C; --line: #DFE7CE;
+    --card: #FFFDF5; --brand: #6F9440; --brand-deep: #4F752C;
+    --bg: #F7F4E8; --danger: #C46752;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: transparent; color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+  }
+  #wrap {
+    background: var(--bg); border: 1px solid var(--line);
+    border-radius: 16px; overflow: hidden;
+  }
+  /* 表头和数据行共用同一套列宽，名称列自适应，其余右对齐成列 */
+  .lib-row {
+    display: grid;
+    grid-template-columns: minmax(110px, 1fr) 58px 74px 96px max-content;
+    align-items: center; column-gap: 10px; padding: 0 14px;
+    border-bottom: 1px solid #E9EDDC; background: var(--card);
+  }
+  .lib-row:last-child { border-bottom: none; }
+  .lib-row:nth-child(even) { background: #FCFAF0; }
+  #head {
+    height: 30px; font-size: 11px; font-weight: 700; color: var(--brand-deep);
+    background: #EAF0D8; border-bottom: 1px solid var(--line);
+  }
+  .lib-name {
+    font-weight: 700; font-size: 13px; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .lib-cell {
+    font-size: 12px; color: var(--muted); white-space: nowrap;
+    text-align: right; font-variant-numeric: tabular-nums;
+  }
+  #head .lib-cell, #head .lib-name { font-size: 11px; color: var(--brand-deep); }
+  .lib-acts {
+    display: flex; align-items: center; justify-content: flex-end; gap: 5px;
+    min-width: 0; overflow-x: auto;
+  }
+  .lib-ratio, .lib-del {
+    font: inherit; font-size: 11px; font-weight: 700; line-height: 1;
+    border: 1px solid var(--line); border-radius: 7px; background: var(--card);
+    color: var(--ink); padding: 6px 7px; cursor: pointer; min-width: 38px;
+    flex: 0 0 auto;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+  }
+  .lib-ratio:hover, .lib-ratio.active {
+    border-color: var(--brand); background: #E9F0D7; color: var(--brand-deep);
+  }
+  .lib-del { color: var(--muted); }
+  .lib-del:hover { color: var(--danger); border-color: #E4CBAE; background: #FBF4E6; }
+  #viewport {
+    position: relative; overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: thin; scrollbar-color: #C9D8AC transparent;
+  }
+  #viewport::-webkit-scrollbar { width: 8px; }
+  #viewport::-webkit-scrollbar-thumb { background: #C9D8AC; border-radius: 8px; }
+  #canvas { position: relative; width: 100%; }
+  #rows { position: absolute; top: 0; left: 0; right: 0; will-change: transform; }
+  #empty { padding: 42px 16px; text-align: center; color: var(--muted); font-size: 13px; }
+  @media (max-width: 700px) {
+    .lib-row { grid-template-columns: minmax(70px, 1fr) 44px 58px 68px max-content;
+               column-gap: 6px; padding: 0 10px; }
+    #head .lib-acts { display: none; }   /* 窄屏表头不挤「尺寸 / 操作」 */
+    .lib-cell { font-size: 11px; }
+    .lib-name { font-size: 12px; }
+    .lib-acts { gap: 3px; }
+    .lib-ratio, .lib-del { padding: 5px 5px; min-width: 32px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="head" class="lib-row">
+    <span class="lib-name">作品名称</span>
+    <span class="lib-cell">视频时长</span>
+    <span class="lib-cell">视频大小</span>
+    <span class="lib-cell">日期</span>
+    <div class="lib-acts"><span class="lib-cell">尺寸 / 操作</span></div>
+  </div>
+  <div id="viewport"><div id="canvas"><div id="rows"></div></div></div>
+</div>
+
+<script>
+/* 作品库虚拟列表：
+   - 只把「可视区 + 上下缓冲」的行挂到 DOM，滚动时回收复用，DOM 数量与总数据量无关；
+   - 数据分批下发，滚到底部自动请求下一批（more 事件），Python 侧只扫描已加载的作品；
+   - 按钮事件走 Streamlit 自定义组件协议回传，父页面负责弹窗预览 / 删除。
+   协议（streamlit 1.68 ComponentInstance）：
+     子 -> 父  streamlit:componentReady / setComponentValue / setFrameHeight
+     父 -> 子  streamlit:render（args 为组件调用的关键字参数）
+*/
+(function () {
+  var viewport = document.getElementById("viewport");
+  var canvas = document.getElementById("canvas");
+  var rowsEl = document.getElementById("rows");
+  var HEAD_H = 30;
+
+  var ROWS = [];
+  var TOTAL = 0;
+  var ROW_H = 52;
+  var BUFFER = 5;
+  var epoch = "";
+  var lastJson = null;
+  var lastRange = "";
+  var moreSent = false;
+  var frameH = 520;
+
+  // Streamlit 只接受带 isStreamlitMessage 标记的消息，缺了会被直接丢弃
+  function post(msg) {
+    msg.isStreamlitMessage = true;
+    window.parent.postMessage(msg, "*");
+  }
+
+  function setFrameHeight(h) {
+    frameH = Math.max(120, Math.ceil(h));
+    post({ type: "streamlit:setFrameHeight", height: frameH });
+    viewport.style.height = Math.max(40, frameH - HEAD_H) + "px";
+  }
+
+  function emit(ev) {
+    ev.epoch = epoch;
+    ev.nonce = String(Date.now()) + "-" + Math.random().toString(36).slice(2);
+    post({ type: "streamlit:setComponentValue", value: ev, dataType: "json" });
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function rowHtml(r, i) {
+    var ratios = r.ratios || [];
+    var btns = "";
+    for (var k = 0; k < ratios.length; k++) {
+      btns += '<button type="button" class="lib-ratio' + (k === 0 ? " active" : "") +
+        '" data-ratio="' + esc(ratios[k]) + '">' + esc(ratios[k]) + "</button>";
+    }
+    if (!btns) btns = '<span class="lib-cell">暂无尺寸</span>';
+    return '<div class="lib-row" data-index="' + i + '" style="height:' + ROW_H + 'px">' +
+      '<span class="lib-name" title="' + esc(r.title) + '">' + esc(r.title) + "</span>" +
+      '<span class="lib-cell">' + esc(r.duration) + "</span>" +
+      '<span class="lib-cell">' + esc(r.size) + "</span>" +
+      '<span class="lib-cell">' + esc(r.date) + "</span>" +
+      '<div class="lib-acts">' + btns +
+        '<button type="button" class="lib-del">删除</button>' +
+      "</div>" +
+    "</div>";
+  }
+
+  function renderVisible() {
+    if (!ROWS.length) {
+      canvas.style.height = "0px";
+      rowsEl.innerHTML = '<div id="empty">还没有作品，去创作页做第一条吧</div>';
+      rowsEl.style.transform = "translateY(0px)";
+      lastRange = "empty";
+      return;
+    }
+    canvas.style.height = (ROWS.length * ROW_H) + "px";
+    var top = viewport.scrollTop;
+    var start = Math.max(0, Math.floor(top / ROW_H) - BUFFER);
+    var end = Math.min(ROWS.length, Math.ceil((top + viewport.clientHeight) / ROW_H) + BUFFER);
+    var key = start + ":" + end;
+    if (key === lastRange) return;   // 同一窗口不重排，滚动刷新才换 DOM
+    lastRange = key;
+    var html = "";
+    for (var i = start; i < end; i++) html += rowHtml(ROWS[i], i);
+    rowsEl.innerHTML = html;
+    rowsEl.style.transform = "translateY(" + (start * ROW_H) + "px)";
+  }
+
+  // 只有用户真的往下滚才取下一批：避免数据回来后停在底部又连环 rerun
+  function maybeMore() {
+    if (!ROWS.length || ROWS.length >= TOTAL || moreSent) return;
+    if (viewport.scrollTop + viewport.clientHeight >= ROWS.length * ROW_H - ROW_H * 3) {
+      moreSent = true;
+      emit({ kind: "more" });
+    }
+  }
+
+  rowsEl.addEventListener("click", function (e) {
+    var btn = e.target.closest("button");
+    if (!btn) return;
+    var row = btn.closest(".lib-row");
+    if (!row) return;
+    var r = ROWS[Number(row.getAttribute("data-index"))];
+    if (!r) return;
+    if (btn.classList.contains("lib-del")) {
+      emit({ kind: "delete", id: r.id, title: r.title });
+    } else if (btn.classList.contains("lib-ratio")) {
+      emit({ kind: "open", id: r.id, ratio: btn.getAttribute("data-ratio") });
+    }
+  });
+
+  viewport.addEventListener("scroll", function () {
+    window.requestAnimationFrame(function () { renderVisible(); maybeMore(); });
+  });
+  window.addEventListener("resize", renderVisible);
+
+  window.addEventListener("message", function (e) {
+    var d = e.data || {};
+    if (d.type !== "streamlit:render") return;
+    var a = d.args || {};
+    epoch = String(a.epoch || "");
+    ROW_H = Math.max(40, Number(a.row_height) || 52);
+    TOTAL = Number(a.total) || 0;
+    var json = String(a.rows_json || "[]");
+    if (json !== lastJson) {
+      try { ROWS = JSON.parse(json); } catch (err) { ROWS = []; }
+      lastJson = json;
+      moreSent = false;
+      lastRange = "";
+    }
+    setFrameHeight(Number(a.height) || frameH);
+    renderVisible();
+  });
+
+  post({ type: "streamlit:componentReady", apiVersion: 1 });
+})();
+</script>
+</body>
+</html>
